@@ -33,9 +33,9 @@ const treasurePack=(()=>{
   },one);
   add('palm','椰子树',islandNature.palm);
   add('banyan','热带榕树',islandNature.banyan);
-  variedPlots.set('reef',islandNature.reef);
+  registerProp('reef',islandNature.reef);
   add('reef','海礁',islandNature.reef,one);
-  variedPlots.set('coral',islandExtras.coral);
+  registerProp('coral',islandExtras.coral);
   add('coral','珊瑚礁',islandExtras.coral,one);
   add('schooner','双桅帆船',islandExtras.schooner,one);
   add('camp','篝火',islandExtras.camp);

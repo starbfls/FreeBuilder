@@ -1,6 +1,6 @@
 const briarPack=(()=>{
   const ids=new Set(),one=[[0,0]];
-  const labels={moor:'高地与田野',hillfort:'地标与村庄',oakTree:'树木与物件'};
+  const labels={moor:'高地与田野',hillfort:'地标与村庄',oakTree:'树木与物件',lakeShrine:'湖上圣境'};
   const {tree,pasture,cottage,mill,abbey,cross}=briarVillage;
   function add(id,name,make,cells){
     ids.add(id);catalog[id]=name;
@@ -22,12 +22,13 @@ const briarPack=(()=>{
   }
   add('hillfort','山城 · 6格',briarStone.castle,[[0,0],[-1,0],[1,0],[-1,1],[0,1],[1,1]]);
   add('abbey','修道院 · 4格',abbey,[[0,0],[1,0],[0,1],[1,1]]);
-  add('elderOak','千年橡树',p=>tree(p,randomSource(14)),one);
-  library.elderOak.children[0].geometry.scale(1.37,1.39,1.37);
+  add('elderOak','千年橡树',briarLegends.elder,one);
+  add('stoneCircle','巨石阵 · 3格',briarLegends.circle,[[0,0],[1,0],[0,1]]);
   add('darkManor','绯月庄园',p=>cottage(p,'manor'),one);
   add('crofter','茅草农舍',p=>cottage(p,'farm'),one);
   add('windmill','风车',mill,one);
   add('smithy','铁匠铺',p=>cottage(p,'smithy'),one);
+  add('highlandStation','高地车站',briarTravel.station,one);
   add('well','石井',p=>{
     for(let n=0;n<12;n++){
       const side=group(p);side.rotation.y=n*Math.PI/6;
@@ -42,16 +43,38 @@ const briarPack=(()=>{
     round(p,0xb39363,0,1.47,0,.033,.81);
     round(p,0x805034,0,1.12,0,.23,.36,.28);
   },one);
+  add('lakeShrine','湖中仙女圣所',briarLegends.sanctuary,[[0,0],[1,0]]);
+  add('fisherPier','渔夫栈桥',briarLegends.jetty,one);
+  function addProp(id,name,make){
+    registerProp(id,(p,rng)=>{
+      make(p,rng);
+      briarStone.batch(p);
+    });
+    add(id,name,make);
+  }
+  addProp('swans','天鹅群',briarLegends.swans);
+  addProp('lilies','睡莲',briarLegends.lilies);
+  addProp('reedBed','芦苇丛',briarLegends.reeds);
   for(const [id,name] of [['oakTree','橡树'],['bareOak','枯橡树']]){
     const make=(p,rng)=>tree(p,rng,id==='bareOak');
     registerTree(id,make);add(id,name,make);
   }
+  add('coveredWagon','中世纪马车',briarTravel.wagon,one);
+  add('mountedKnight','骑马骑士',briarTravel.rider);
   add('ringCross','石十字',cross);
-  add('sheep','绵羊',p=>{
-    for(const s of [-1,1])for(const k of [-1,1])round(p,0x453731,s*.33,.23,k*.18,.065,.46);
-    stone(p,0xeee1c8,0,.63,0,.48).scale.set(1.4,.91,.92);
-    stone(p,0x423832,.55,.72,0,.29);
-    for(const s of [-1,1])stone(p,0x564738,.49,.88,s*.26,.12);
+  addProp('sheep','绵羊',(parent,rng)=>{
+    const p=group(parent),grazing=rng()<.48;
+    p.rotation.y=rng()*Math.PI*2;
+    p.scale.setScalar(.73+rng()*.39);
+    const wool=[0xeee1c8,0xfff5df,0xd3c6b7,0xb29b85][Math.floor(rng()*4)];
+    const skin=rng()<.7?0x423832:0x956b4c;
+    for(const s of [-1,1])for(const k of [-1,1])round(p,skin,s*.33,.23,k*.18,.065,.46);
+    stone(p,wool,0,.63,0,.48).scale.set(1.4,.91,.92);
+    const head=group(p,.54,.67,0);
+    head.rotation.y=(rng()-.5)*.8;
+    head.rotation.z=grazing?-1.24:.12;
+    stone(head,skin,grazing?.39:.12,0,0,.27).scale.x=1.13;
+    for(const s of [-1,1])stone(head,skin,grazing?.29:.04,.14,s*.24,.115);
   });
   add('hayrick','干草垛',p=>{
     round(p,0xbc8c44,0,.67,0,1.22,1.34,.96,12);
@@ -76,11 +99,21 @@ function briarDistrict(){
   ];
   const out=[];
   rows.forEach(([start,row],n)=>[...row].forEach((code,k)=>out.push(tile(start+k,n-1,codes[code]))));
+  for(const i of out)if(i.type==='river')i.ground={type:'moor',rot:0};
+  for(const q of [4,5,6,7])out.push(tile(q,-2,q===4||q===7?'heath':'moor'));
+  out.push(tile(5,-2,'stoneCircle'));
+  for(const [r,first,last] of [[-1,8,10],[0,8,11],[1,8,11],[2,7,10],[3,7,9]]){
+    for(let q=first;q<=last;q++)out.push({...tile(q,r,'lake'),ground:{type:'moor',rot:0}});
+  }
+  out.push(tile(9,0,'lakeShrine'),tile(7,2,'fisherPier',4),
+    tile(9,1,'swans'),tile(10,1,'lilies'),tile(7,3,'reedBed'));
   out.push(tile(1,0,'hillfort'),tile(5,0,'abbey'),tile(4,-1,'darkManor'),
     tile(0,4,'windmill'),tile(-2,4,'crofter'),tile(-2,5,'crofter',1),
     tile(-1,5,'well'),tile(-3,6,'smithy'),tile(3,5,'elderOak'),
     tile(-1,4,'hayrick'),tile(2,2,'oathFlag'),tile(6,2,'ringCross'),tile(5,2,'bareOak'));
   for(const [x,z] of [[-1.42,.84],[.54,-1],[1.14,1.32]])out.push({...tile(-2,6,'sheep'),x,z});
+  out.push(tile(2,-1,'highlandStation'),makePath(1,-1,'rail'),makePath(3,-1,'rail'),
+    tile(1,4,'coveredWagon'),tile(1,2,'mountedKnight',1));
   out.push(makePath(3,1,'dirt','bend',3));
   for(const [q,r] of [[3,2],[2,3],[1,4],[0,5]])out.push(makePath(q,r,'dirt'));
   return out;

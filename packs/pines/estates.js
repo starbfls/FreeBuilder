@@ -26,13 +26,19 @@ function placementError(data){
       const k=hexKey(c), base=land.get(k);
       if(!base)return '占地不完整，请先铺满地块';
       const tower=i.type==='lighthouse';
-      const water=tower?lighthouseWater(base):waters.includes(base);
+      // Small free-position props may sit on the banks of narrow streams.
+      const water=waters.includes(base)||(!!footprints[i.type]&&streams.includes(base));
       if(tower&&!water&&!i.legacyLand)return '灯塔需要放在水面上';
       const coastal=['pier','reef','wreck','dinghy','seaArch','coral','schooner'].includes(i.type);
       if(coastal&&base!=='sea')return '请放在海水地块上';
-      const naval=(tower&&water)||coastal||i.type==='steamer'||(i.type==='towerBridge'&&index===1);
+      const lakeBuilding=['lakeShrine','fisherPier'].includes(i.type);
+      const floating=['swans','lilies','reedBed'].includes(i.type);
+      if(lakeBuilding&&!landmarkWater.includes(base))return '请在湖泊、海水或纯水面上铺满建筑占地';
+      if(floating&&!landmarkWater.includes(base)&&base!=='wide')return '水面装饰需要湖泊、海水、纯水面或宽河道';
+      const naval=lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(i.type==='towerBridge'&&index===1);
       const route=network.routes.get(k);
-      const vehicle=['engine','carriage'].includes(i.type);
+      const vehicle=['engine','carriage','coveredWagon'].includes(i.type);
+      if(i.type==='steamer'&&streams.includes(base))return '窄船需要较宽的水面';
       if(naval&&!water)return i.type==='steamer'?'窄船需要水面':'塔桥中间格需要水面';
       if(!naval&&water&&!vehicle)return i.type==='towerBridge'?'塔桥两端需要陆地':'请先移走水面上的建筑或物件';
       if(!footprints[i.type])continue;
@@ -44,6 +50,8 @@ function placementError(data){
             return '蒸汽火车需要陆地直轨';
           if(!train&&(route.i.surface==='rail'||route.i.shape==='circle'))
             return '马车不能放在专用铁路或环岛中心';
+        }else if(i.type==='coveredWagon'){
+          if(!['grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
         }else if(train||base!=='square')return train?'请先铺设直轨':'请先铺设道路或石铺广场';
       }else if(!naval && i.type!=='office' && !(i.type==='elderOak'&&['wheat','vegetables','plough'].includes(base))
         && !['grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){

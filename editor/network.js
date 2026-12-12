@@ -45,22 +45,25 @@ function planRoads(data){
         i.x!==0||i.z!==0||routes.has(key))return fail('道路配置无效或同格重复');
       routes.set(key,{i,ports:forms[i.shape]?.map(d=>mod6(i.rot+d)),widths:{}});
     }
-    if(footprints[i.type]&&!['engine','carriage'].includes(i.type)){
+    if(footprints[i.type]&&!['engine','carriage','coveredWagon'].includes(i.type)){
       for(const c of occupied(i))blocked.add(hexKey(c));
-      if(['northStation','towerBridge'].includes(i.type)){
+      if(['northStation','highlandStation','towerBridge'].includes(i.type)){
+        const reach=i.type==='highlandStation'?1:2;
         for(const d of [mod6(i.rot),mod6(i.rot+3)]){
           const [q,r]=directions[d];
-          sockets.set((i.q+2*q)+','+(i.r+2*r)+':'+mod6(d+3),i.type==='northStation'?'rail':'asphalt');
+          sockets.set((i.q+reach*q)+','+(i.r+reach*r)+':'+mod6(d+3),i.type==='towerBridge'?'asphalt':'rail');
         }
       }
     }
   }
+  const hydro=waterGraph(bases,routes);
   for(const [key,plan] of routes){
     const {i}=plan,base=bases.get(key);
     if(!base)return fail('请先铺设地形');
     if(blocked.has(key))return fail('建筑占用了这一格，请从建筑外侧接路');
     if(landmarkWater.includes(base.type))return fail('湖泊、海水和纯水面请使用独立地标桥');
-    const river=pathsAtWater.includes(base.type)?waterways(base):[];
+    const river=hydro.get(key)?.ports||[];
+    if(river.length>2)return fail('汇流处请留给水系，桥梁可放在相邻河段');
     if(!plan.ports){
       const links=[];
       for(let d=0;d<6;d++){
@@ -69,8 +72,7 @@ function planRoads(data){
         const surface=next?.i.surface||sockets.get(key+':'+d);
         if(!surface||rails(surface)!==rails(i.surface))continue;
         if(next&&next.i.shape!=='auto'&&!next.ports.includes(mod6(d+3)))continue;
-        const other=bases.get(neighbour(i,d));
-        if(next&&pathsAtWater.includes(other?.type)&&waterways(other).includes(mod6(d+3)))continue;
+        if(next&&hydro.get(neighbour(i,d))?.ports.includes(mod6(d+3)))continue;
         links.push(d);
       }
       const d=links[0]??[0,1,2,3,4,5].map(n=>mod6(i.rot+n)).find(n=>!river.includes(n)&&!river.includes(mod6(n+3)));
@@ -78,7 +80,7 @@ function planRoads(data){
       plan.ports=links.length>=2?links:[d,river.includes(opposite)?mod6(opposite+1):opposite];
     }
     if(river.length){
-      if(plan.ports.some(d=>river.includes(d)))return fail('道路出口与河口重合，请旋转道路或改用弯道');
+      if(plan.ports.some(d=>river.includes(d)))return fail('道路与水流重合，请从河道两侧横跨');
       if(plan.ports.length!==2)return fail('河道上仅支持两端贯通的道路，请将路口移到岸上');
       // Chords intersect precisely when their endpoints alternate around the hex.
       const side=d=>mod6(d-river[0])<mod6(river[1]-river[0]);
@@ -99,5 +101,6 @@ function planRoads(data){
     }
   }
   const oaks=new Set(data.filter(i=>i.type==='elderOak').map(hexKey));
-  return {bases,routes,oaks,error:''};
+  const stationAxes=new Map(data.filter(i=>i.type==='highlandStation').map(i=>[hexKey(i),i.rot]));
+  return {bases,routes,hydro,oaks,stationAxes,error:''};
 }

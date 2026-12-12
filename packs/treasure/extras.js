@@ -26,12 +26,15 @@ const islandExtras=(()=>{
     }
   }
   function coral(p,rng){
-    for(let j=0;j<8;j++){
-      const a=j*2.4,r=Math.sqrt(j)*.87;
+    const count=5+Math.floor(rng()*6),angle=rng()*Math.PI*2;
+    const colors=[0xe4795a,0xeab263,0xbc6678,0xda8877];
+    const dominant=Math.floor(rng()*colors.length);
+    for(let j=0;j<count;j++){
+      const a=angle+j*2.4+rng()*.34,r=Math.sqrt(j)*(.72+rng()*.13);
       const base=group(p,r*Math.cos(a),.04,r*Math.sin(a));
       stone(base,0x67877b,0,0,0,.68).scale.y=.31;
-      base.rotation.y=a;
-      const color=[0xe4795a,0xeab263,0xbc6678][j%3];
+      base.rotation.y=a+rng()*1.3;
+      const color=colors[rng()<.5?dominant:Math.floor(rng()*colors.length)];
       base.scale.setScalar(.66+rng()*.49);
       beam(base,color,[0,0,0],[0,.91,0],.103);
       for(const s of [-1,1]){

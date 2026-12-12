@@ -1,0 +1,186 @@
+// Water geometry is in the world axes, independent of the rotation of the soil.
+const hydro=(()=>{
+  const half=width/2,smooth=THREE.MathUtils.smoothstep,lerp=THREE.MathUtils.lerp;
+  const axes=directions.map(([q,r])=>[q+r/2,r*6/width]);
+  const cache=new Map();
+  const seaColors=[[-.61,0xe9cf98],[-.2,0xd4b17b],[-.06,0xf6ebc6],[.035,0xe2f3d9],
+    [.19,0x88d5bf],[.85,0x52b9aa],[2.5,0x288e8a],[3.28,0x227e80]].map(([d,c])=>[d,new THREE.Color(c)]);
+  function ocean(d){
+    const c=seaColors[0][1].clone();
+    for(let n=1;n<seaColors.length;n++)c.lerp(seaColors[n][1],smooth(d,seaColors[n-1][0],seaColors[n][0]));
+    return c;
+  }
+  function paths(i,link){
+    const {ports,radii}=link;
+    const multi=ports.length>2,canal=i.type==='canal';
+    const end=d=>new THREE.Vector2(...axes[d]).multiplyScalar(half);
+    const bend=((variantFor(i)%5)-2)*.24;
+    return (multi?ports:[ports[0]]).map((d,j)=>{
+      const a=end(d),b=multi?new THREE.Vector2():end(ports[1]);
+      const arm=multi ? .45:mod6(d-ports[1])===3 ? .31:.33;
+      const curve=new THREE.CubicBezierCurve(a,a.clone().multiplyScalar(arm),b.clone().multiplyScalar(arm),b);
+      const points=[];
+      for(let k=0;k<=24;k++){
+        const t=k/24,p=curve.getPoint(t);
+        if(!canal&&!multi){
+          const wave=Math.sin(t*Math.PI)**2*(bend+.12*Math.sin(7*t));
+          p.x+=wave*axes[d][1];p.y-=wave*axes[d][0];
+        }
+        const radius=waterRadius[i.type];
+        const w=lerp(radii[j],radius,smooth(t,0,.39));
+        points.push({x:p.x,z:p.y,w:multi?w:lerp(w,radii[1],smooth(t,.61,1))});
+      }
+      return points;
+    });
+  }
+  function nearest(lines,x,z){
+    let d=-20;
+    for(const line of lines)for(let k=1;k<line.length;k++){
+      const a=line[k-1],b=line[k],u=b.x-a.x,v=b.z-a.z;
+      const t=Math.max(0,Math.min(1,((x-a.x)*u+(z-a.z)*v)/(u*u+v*v)));
+      const dx=x-a.x-u*t,dz=z-a.z-v*t;
+      d=Math.max(d,lerp(a.w,b.w,t)-Math.sqrt(dx*dx+dz*dz));
+    }
+    return d;
+  }
+  function canalWalls(p,lines,depth,road){
+    for(const line of lines)for(const sign of [-1,1]){
+      const bank=line.map((a,n)=>{
+        const b=line[Math.min(n+1,24)],c=line[Math.max(n-1,0)];
+        const angle=Math.atan2(b.z-c.z,b.x-c.x);
+        return [a.x-sign*Math.sin(angle)*(a.w+.09),a.z+sign*Math.cos(angle)*(a.w+.09)];
+      });
+      for(let j=0;j<24;j+=2){
+        const a=bank[j],b=bank[j+2],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;
+        const len=Math.hypot(a[0]-b[0],a[1]-b[1]);
+        if(len<.08||depth(x,z)>.09||road?.some(([u,v,w])=>Math.hypot(x-u,z-v)<w+.22))continue;
+        const block=group(p,x,0,z);
+        block.rotation.y=-Math.atan2(b[1]-a[1],b[0]-a[0]);
+        box(block,j%4?0x918575:0x827565,0,.17,0,len+.035,.36,.38);
+        box(block,0xbeb39b,0,.39,0,len+.014,.085,.45);
+        if(j===6||j===16)round(block,0x303d3b,0,.51,0,.074,.21);
+      }
+    }
+  }
+  function surface(i,plan){
+    const id=hexKey(i),type=i.type,sea=type==='sea',pure=type==='openWater';
+    const link=plan.hydro.get(id),ground=groundAt(i,plan.bases);
+    const base=bankTypes[ground.type]||ground.type;
+    const route=plan.routes.get(id);
+    const sides=axes.map(([u,v],d)=>{
+      const key=neighbour(i,d),other=plan.bases.get(key),next=plan.hydro.get(key);
+      const port=next?.ports.indexOf(mod6(d+3))??-1;
+      const mouth=port>=0?next.radii[port]:0;
+      const wet=landmarkWater.includes(other?.type)||(!other&&sea);
+      return {u,v,d,mouth,wet,salt:other?.type==='sea'||!other,fresh:other?.type==='openWater'};
+    });
+    const seed=variantFor(i);
+    const key=JSON.stringify([type,seed,base,link,sides.map(s=>[s.mouth,s.wet,s.salt,s.fresh]),route?.ports,route?.widths]);
+    if(cache.has(key))return cache.get(key);
+    const lines=link?paths(i,link):[];
+    const p=new THREE.Group(),rng=randomSource(seed+7);
+    const grass=new THREE.Color(({moor:0x75875e,turf:0x9faa55,sand:0xe9cf98,square:0x9b9180})[base]||0x94a95e);
+    function depth(x,z){
+      let d=link?nearest(lines,x,z):4,edge=half,limit=null;
+      for(const s of sides){
+        const a=half-x*s.u-z*s.v,b=Math.abs(x*s.v-z*s.u);
+        if(!link&&!pure){
+          if(s.mouth)d=Math.min(d,s.mouth-b+a*1.52);
+          else if(!s.wet){
+            const r=Math.hypot(a+half,b)-(sea?4.62:4.29);
+            const h=Math.max(0,1-Math.abs(r-d)/1.14);
+            d=Math.min(d,r)-.285*h*h;
+          }
+        }
+        if(a<edge){
+          edge=a;
+          const n=link?.ports.indexOf(s.d)??-1;
+          limit=n>=0?link.radii[n]-b:s.mouth?s.mouth-b:null;
+          if(!link&&!s.mouth&&s.wet){
+            // The same three cells determine either end of a shared edge.
+            const bSigned=x*s.v-z*s.u;
+            const left=sides[mod6(s.d+1)],right=sides[mod6(s.d-1)];
+            const bank=sea&&s.salt?1.38:1.55;
+            limit=pure||s.fresh?4:Math.min(left.wet?4:bank-bSigned,right.wet?4:bank+bSigned);
+          }
+        }
+      }
+      if(type!=='canal'&&!pure){
+        const noise=.14*Math.sin(x*2+z+seed)+.085*Math.sin(4*z-x);
+        d+=noise*smooth(edge,0,.77);
+      }
+      if(limit!==null)d=lerp(limit,d,smooth(edge,0,.78));
+      return d;
+    }
+    const geo=waterGrid(axes,(x,z)=>{
+      const d=depth(x,z);
+      let color=shoreColor(d);
+      if(d<0)color.lerp(grass,1-smooth(d,-.34,-.03));
+      if(sea){
+        let salt=1;
+        for(const s of sides)if(s.mouth||s.wet&&!s.salt){
+          salt=Math.min(salt,smooth(Math.hypot(x-width*s.u,z-width*s.v),4,7.85));
+        }
+        color.lerp(ocean(d),salt);
+      }
+      return [d<-.35?-.025:shoreHeight(d),color];
+    });
+    const top=new THREE.Mesh(geo,bankMaterial);
+    top.receiveShadow=true;top.renderOrder=2;p.add(top);
+    const road=route?routeModel(route).userData.paths:null;
+    if(type==='canal')canalWalls(p,lines,depth,road);
+    const waves=group(p);
+    waves.name='lakeRipples';waves.userData.stream=!!link;
+    for(let n=0;n<64&&waves.children.length<15;n++){
+      const a=rng()*6.28,r=Math.sqrt(rng())*3.17,x=r*Math.cos(a),z=r*Math.sin(a);
+      const d=depth(x,z);
+      if(d>.41){
+        const glint=new THREE.Mesh(rippleGeometry,rippleMaterial);
+        glint.position.set(x,.055,z);glint.scale.set(.07+rng()*.18,1,.014);waves.add(glint);
+      }else if(!sea&&!pure&&type!=='canal'&&Math.abs(d)<.15&&!road&&n<42){
+        stone(p,n%2?0xa29378:0x887e6b,x,.071,z,.1+rng()*.16).scale.y=.61;
+      }
+    }
+    const result={p,depth,key,lines};
+    cache.set(key,result);
+    return result;
+  }
+  // A buried vertical face can bleed into the water under multisampling.
+  // Keep the ground cap, and emit side panels only along the map perimeter.
+  const cap=new THREE.CircleGeometry(4,6,Math.PI/6).rotateX(-Math.PI/2);
+  const skirt=new THREE.PlaneGeometry(4,.79);
+  const edgeMaterial=new THREE.MeshStandardMaterial({color:0x75634e,side:THREE.DoubleSide});
+  function model(i,plan){
+    const shape=surface(i,plan),base=groundAt(i,plan.bases);
+    const field=briarFields.types.has(base.type);
+    const land=(field?briarFields.field(base,plan,shape):modelFor(base)).clone();
+    land.rotation.y=field?0:base.rot*step;
+    const route=plan.routes.get(hexKey(i));
+    if(route)clearCorridor(land,base,route);
+    const layer=base.type==='square'?land.children[0]:land;
+    const count=base.type==='square'?2:3;
+    const groundTop=layer.children[count-1];
+    layer.remove(...layer.children.slice(0,count));
+    const soil=new THREE.Mesh(cap,groundTop.material);
+    soil.receiveShadow=true;
+    layer.add(soil);
+    if(!field&&base.type!=='square'){
+      const c=Math.cos(land.rotation.y),s=Math.sin(land.rotation.y);
+      for(const child of layer.children.slice(0,-1)){
+        const {x,z}=child.position;
+        if(shape.depth(x*c+z*s,z*c-x*s)>-(child.isGroup ? .53:.29))layer.remove(child);
+      }
+    }
+    const p=new THREE.Group();
+    p.add(land,shape.p.clone());
+    axes.forEach(([u,v],d)=>{
+      if(plan.bases.has(neighbour(i,d)))return;
+      const side=new THREE.Mesh(skirt,edgeMaterial);
+      side.position.set(u*half,-.395,v*half);
+      side.rotation.y=Math.atan2(u,v);
+      p.add(side);
+    });
+    return p;
+  }
+  return {model,surface};
+})();

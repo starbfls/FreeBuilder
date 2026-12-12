@@ -6,7 +6,8 @@ function districtAt(region,target,turn){
   return region.map(i=>{
     let {q,r}=i;
     for(let n=0;n<turn;n++)[q,r]=[q+r,-q];
-    return {...i,q:q+target.q,r:r+target.r,rot:mod6(i.rot+turn),
+    const ground=i.ground?{ground:{...i.ground,rot:mod6(i.ground.rot+turn)}}:{};
+    return {...i,...ground,q:q+target.q,r:r+target.r,rot:mod6(i.rot+turn),
       x:i.x*c+i.z*s,z:i.z*c-i.x*s};
   });
 }

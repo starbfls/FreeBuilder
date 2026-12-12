@@ -20,7 +20,7 @@ function draw(){
   renderer.render(scene,camera);
 }
 
-let reefVariant=Math.floor(Math.random()*24);
+let nextPropVariant=Math.floor(Math.random()*24);
 let tool=null, angle=0, selected=null, preview=null;
 const buttons={};
 library.path=new THREE.Group();
@@ -28,10 +28,10 @@ catalog.path='道路';
 let network;
 renderer.setSize(150,110);
 span=7;
-for(const [type,name] of Object.entries(catalog)){
+for(const [type,name] of waterPalette()){
   if(type==='path'||Object.hasOwn(oldRoutes,type))continue;
-  const pack=briarPack.ids.has(type)?'briar':treasurePack.ids.has(type)?'treasure':waters.includes(type)&&type!=='canal'?'shared':londonPack.ids.has(type)?'london':'pines';
-  const heading=briarPack.labels[type]||treasurePack.labels[type]||londonPack.labels[type]||{grass:'自然与道路',lake:'连片水域',office:'建筑',bench:'独立物件'}[type];
+  const pack=isWater(type)?'shared':briarPack.ids.has(type)?'briar':treasurePack.ids.has(type)?'treasure':londonPack.ids.has(type)?'london':'pines';
+  const heading=isWater(type)?(type==='river'?'连片水域':null):briarPack.labels[type]||treasurePack.labels[type]||londonPack.labels[type]||{grass:'自然地块',office:'建筑',bench:'独立物件'}[type];
   if(heading){
     const h=document.createElement('h2');
     h.dataset.source=pack;
@@ -104,6 +104,8 @@ function valid(data){
     &&(i.variant===undefined||(Number.isInteger(i.variant)&&i.variant>=0&&i.variant<24))
     &&typeof i.type==='string'&&[i.q,i.r,i.rot].every(Number.isSafeInteger)
     &&Math.abs(i.q)<10000&&Math.abs(i.r)<10000&&[i.x,i.z].every(Number.isFinite)
+    &&(i.ground===undefined||(isWater(i.type)&&i.ground&&isTile(i.ground)&&!isWater(i.ground.type)
+      &&Number.isSafeInteger(i.ground.rot)&&(i.ground.variant===undefined||Number.isInteger(i.ground.variant)&&i.ground.variant>=0&&i.ground.variant<24)))
     &&Math.hypot(i.x,i.z)<=4&&(isTile(i)?!i.x&&!i.z:true)
     &&data.filter(t=>isTile(t)&&same(t,i)).length===1) && !placementError(data);
 }
@@ -129,7 +131,7 @@ function commit(next,index=null){
       delete tower.legacyLand;
       return tower;
     }
-    if(!['engine','carriage','steamer'].includes(i.type))return i;
+    if(!['engine','carriage','coveredWagon','steamer'].includes(i.type))return i;
     const vehicle={...i};
     alignVehicle(vehicle,next,plan);
     return vehicle;
@@ -152,20 +154,21 @@ function historyStep(from,to){
 }
 function place(model,i,plan=network){
   model.position.copy(centre(i.q,i.r)).add(new THREE.Vector3(i.x,0,i.z));
-  model.rotation.y=routeItem(i)||i.type==='sea'||briarFields.types.has(i.type)?0:i.rot*step;
+  model.rotation.y=routeItem(i)||isWater(i.type)||briarFields.types.has(i.type)?0:i.rot*step;
   if(i.type==='lighthouse'){
     const base=plan.bases.get(hexKey(i));
     const narrow=streams.includes(base?.type);
     const scale=narrow ? .41 : base?.type==='canal' ? .55 : base?.type==='wide' ? .7 : 1;
     model.scale.setScalar(scale);
     if(narrow){
-      const {p}=channel(base.type,variantFor(base))(.5);
-      const a=base.rot*step;
-      model.position.x+=p.x*Math.cos(a)+p.y*Math.sin(a);
-      model.position.z+=p.y*Math.cos(a)-p.x*Math.sin(a);
+      const line=hydro.surface(base,plan).lines[0];
+      if(plan.hydro.get(hexKey(i)).ports.length===2){
+        model.position.x+=line[12].x;
+        model.position.z+=line[12].z;
+      }
     }
   }
-  if(i.type==='carriage'){
+  if(i.type==='carriage'||i.type==='coveredWagon'){
     const route=plan.routes.get(hexKey(i));
     if(route)poseCarriage(model,i,route);
   }
@@ -177,47 +180,19 @@ let timer;
 function syncStreams(){
   clearInterval(timer);
   currents=[];
-  const ends=new Map();
-  items.forEach((item,index)=>{
-    if(!streams.includes(item.type))return;
-    const root=world.children[index];
-    const glints=root.getObjectByName('current');
-    const sample=channel(item.type,glints.userData.seed);
-    const ports=[0,1].map(t=>{
-      const v=sample(t).p;
-      const p=new THREE.Vector3(v.x,0,v.y).applyQuaternion(root.quaternion).add(root.position);
-      return Math.round(p.x*100)+','+Math.round(p.z*100);
-    });
-    const stream={glints,sample,ports};
-    currents.push(stream);
-    for(const port of ports){
-      if(!ends.has(port))ends.set(port,[]);
-      ends.get(port).push(stream);
-    }
+  items.forEach((i,n)=>{
+    if(!network.hydro.has(hexKey(i))||!isTile(i))return;
+    const glints=world.children[n].getObjectByName('lakeRipples');
+    currents.push({glints,sign:network.hydro.get(hexKey(i)).sign,lines:hydro.surface(i,network).lines});
   });
-  for(const start of currents){
-    if(start.sign)continue;
-    start.sign=1;
-    const queue=[start];
-    while(queue.length){
-      const current=queue.pop();
-      current.ports.forEach((key,n)=>{
-        for(const other of ends.get(key)){
-          if(other.sign)continue;
-          other.sign=current.sign*(other.ports[n]===key?-1:1);
-          queue.push(other);
-        }
-      });
-    }
-  }
-  const waves=world.children.map(m=>m.getObjectByName('lakeRipples')).filter(Boolean);
-  const wheat=items.some(i=>i.type==='wheat');
+  const waves=world.children.map(m=>m.getObjectByName('lakeRipples')).filter(g=>g&&!g.userData.stream);
+  const wheat=items.some(i=>i.type==='wheat'||i.ground?.type==='wheat');
   if((!currents.length&&!waves.length&&!wheat)||reduced.matches)return;
   timer=setInterval(()=>{
     if(document.hidden)return;
     if(wheat)briarFields.time.value=performance.now()/1000;
     const phase=(performance.now()/9600)%1;
-    for(const c of currents)animateStream(c.glints,c.sample,c.sign*phase);
+    for(const c of currents)animateFlow(c,phase);
     waves.forEach((g,n)=>{
       if(g.userData.flow){
         g.position.x=(phase-.5)*.54;
@@ -258,9 +233,21 @@ function alignSurface(root){
 
 function buildItem(i,plan){
   const route=plan.routes.get(hexKey(i));
-  const source=briarFields.types.has(i.type)?briarFields.field(i,plan):routeItem(i)?routeModel(route):waters.includes(i.type)?waterModel(i,plan.bases):modelFor(i);
+  if(isWater(i.type)){
+    const model=hydro.model(i,plan);
+    place(model,i,plan);
+    return model;
+  }
+  const source=briarFields.types.has(i.type)?briarFields.field(i,plan):routeItem(i)?routeModel(route):modelFor(i);
   const model=source.clone();
   if(route&&isTile(i))clearCorridor(model,i,route);
+  if(isTile(i)&&plan.stationAxes.has(hexKey(i))){
+    const a=(i.rot-plan.stationAxes.get(hexKey(i)))*step;
+    for(const child of model.children.slice(3)){
+      const {x,z}=child.position;
+      if(z*Math.cos(a)-x*Math.sin(a)<1.43)model.remove(child);
+    }
+  }
   blendBeach(model,i,plan.bases);
   place(model,i,plan);
   return model;
@@ -343,7 +330,7 @@ function update(){
   for(const [type,b] of Object.entries(buttons)) b.classList.toggle('active',tool===type);
   $('pick').classList.toggle('active',!tool);
   $('erase').disabled=!i;
-  $('rotate').disabled=(!i&&!tool)||tool==='path'||routeItem(i);
+  $('rotate').disabled=(!i&&!tool)||tool==='path'||routeItem(i)||isWater(tool)||isWater(i?.type);
   highlight.visible=!!i&&isTile(i);
   if(i) highlight.position.copy(centre(i.q,i.r));
   selection.visible=!!i&&!isTile(i);
@@ -351,15 +338,17 @@ function update(){
   if(selection.visible) selection.setFromObject(world.children[selected]);
   $('hint').textContent=tool?catalog[tool]+' · '+angle*60+'° · '+(terrain.includes(tool)?'点击铺设或替换':'点击地面放置'):
     i?(catalog[i.type]||'旧北岸站 · 2格')+' · '+i.rot*60+'° · '+(isTile(i)?'可旋转或移除':'点击地面移动'):'选择素材开始布置，或点击场景进行编辑';
+  if(isWater(tool))$('hint').textContent=catalog[tool]+' · 点击或拖动铺设，自动连接';
+  if(isWater(i?.type))$('hint').textContent=catalog[i.type]+' · 移除恢复'+catalog[shoreBase(i,network.bases).type];
   if(tool==='district')$('hint').textContent=districtHint();
   if(tool==='path')$('hint').textContent=surfaces[roadSurface]+' · 点击或拖动铺设，自动连接';
-  if(tool==='ground')$('hint').textContent='点击选中下层地形，移除河道将恢复成草地';
+  if(tool==='ground')$('hint').textContent='点击选择地形或水系，移除水系恢复原地形';
   if(tool==='inspect')$('hint').textContent='点击格内任意位置选择道路';
   if(routeItem(i))$('hint').textContent=describeRoute(network.routes.get(hexKey(i)))+' · 点图标修改，移除可拆路';
   draw();
 }
 function rotate(){
-  if(tool==='inspect'||tool==='ground'||tool==='path'||routeItem(items[selected]))return;
+  if(isWater(tool)||isWater(items[selected]?.type)||tool==='inspect'||tool==='ground'||tool==='path'||routeItem(items[selected]))return;
   if(tool){
     angle=(angle+1)%6;
     update();
@@ -367,7 +356,7 @@ function rotate(){
   }else if(selected!==null){
     const current=items[selected];
     const base=items.find(i=>isTile(i)&&same(i,current));
-    const fixed=['engine','carriage','steamer'].includes(current.type)
+    const fixed=['engine','carriage','coveredWagon','steamer'].includes(current.type)
       && (network.routes.has(hexKey(current))||['canal','wide'].includes(base?.type));
     commit(items.map((i,n)=>n===selected?{...i,rot:mod6(i.rot+(fixed?3:1))}:i),selected);
   }
@@ -375,6 +364,11 @@ function rotate(){
 function erase(){
   const i=items[selected];
   if(!i)return;
+  if(isWater(i.type)){
+    const land=groundAt(i,network.bases);
+    commit(items.map(t=>t===i?land:t));
+    return;
+  }
   if(isTile(i)&&network.routes.has(hexKey(i))){
     if(i.type==='grass'){$('hint').textContent='请先拆路，再删除底层草地';return}
     commit(items.map(t=>t===i?tile(i.q,i.r,'grass'):t),selected);
@@ -414,11 +408,16 @@ function poseCarriage(model,i,route){
   model.position.y=(mid?.y??.081)+height-.054*scale;
 }
 function alignVehicle(i,data=items,plan=network){
-  if(!['engine','carriage','steamer'].includes(i.type))return;
+  if(!['engine','carriage','coveredWagon','steamer'].includes(i.type))return;
   const base=data.find(t=>isTile(t)&&same(t,i));
   const path=plan?.routes.get(hexKey(i));
   if(path&&i.type!=='steamer'){
     const d=path.ports[0];
+    i.rot=mod6(d+(mod6(i.rot-d+1)>=3?3:0));
+    return;
+  }
+  if(i.type==='steamer'&&plan.hydro.has(hexKey(i))){
+    const d=plan.hydro.get(hexKey(i)).ports[0];
     i.rot=mod6(d+(mod6(i.rot-d+1)>=3?3:0));
     return;
   }
@@ -427,6 +426,13 @@ function alignVehicle(i,data=items,plan=network){
 }
 function hover(e){
   if(tool==='district')return previewDistrict(locate(e));
+  if(isWater(tool)){
+    const pos=locate(e);
+    if(preview?.userData.waterCell===hexKey(pos))return;
+    waterPreview(new Map([[hexKey(pos),pos]]));
+    preview.userData.waterCell=hexKey(pos);
+    return;
+  }
   if(tool==='inspect'||tool==='ground')return;
   if(tool==='path'){
     const pos=locate(e);
@@ -450,11 +456,11 @@ function hover(e){
   if(!tool&&!moving)return;
   const i=locate(e);
   if(moving){i.type=items[selected].type;i.rot=items[selected].rot}
-  if(i.type==='reef')i.variant=moving?variantFor(items[selected]):reefVariant;
+  if(variedProps.has(i.type))i.variant=moving?variantFor(items[selected]):nextPropVariant;
   if(isTile(i)||footprints[i.type]) i.x=i.z=0;
   alignVehicle(i);
   const source=briarFields.types.has(i.type)?briarFields.field(i,network):
-    waters.includes(i.type)?waterModel(i,network.bases):modelFor(i);
+    modelFor(i);
   if(preview?.userData.source!==source.uuid){
     clearPreview();
     preview=source.clone();
@@ -492,6 +498,7 @@ function clickAt(e){
     if(index<0){$('hint').textContent='此处没有地形';return}
     tool=null;selected=index;update();return;
   }
+  if(isWater(tool)){commit(layWater(pos,items,tool));return}
   if(tool==='path'){commit(layPath(pos));return}
   if(tool==='inspect'){
     const n=items.findIndex(i=>routeItem(i)&&same(i,pos));
@@ -510,7 +517,10 @@ function clickAt(e){
   }
   if(tool&&isTile(pos)){
     pos.x=pos.z=0;
-    if(index>=0)commit(items.map((i,n)=>n===index?pos:i));
+    if(index>=0&&isWater(items[index].type)){
+      const ground={type:pos.type,rot:pos.rot};
+      commit(items.map((i,n)=>n===index?{...i,ground}:i));
+    }else if(index>=0)commit(items.map((i,n)=>n===index?pos:i));
     else commit([...items,pos]);
     return;
   }
@@ -532,11 +542,11 @@ function clickAt(e){
   }
   alignVehicle(pos);
   if(moving)commit(items.map((i,n)=>n===selected?pos:i));
-  else if(pos.type==='reef'){
-    pos.variant=reefVariant;
+  else if(variedProps.has(pos.type)){
+    pos.variant=nextPropVariant;
     const previous=items;
     commit([...items,pos]);
-    if(items!==previous)reefVariant=(reefVariant+1+Math.floor(Math.random()*23))%24;
+    if(items!==previous)nextPropVariant=(nextPropVariant+1+Math.floor(Math.random()*23))%24;
   }else commit([...items,pos]);
 }
 // Interpolate between pointer samples so a fast stroke cannot skip a hex.
@@ -551,6 +561,7 @@ function extendStroke(e){
     drag.positions.set(hexKey(pos),pos);
   }
   drag.last=to;
+  if(isWater(tool)){drag.next=waterPreview(drag.positions);return}
   let next=items;
   for(const pos of drag.positions.values())next=layPath(pos,next);
   const error=placementError(next);
@@ -579,7 +590,7 @@ canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
   canvas.setPointerCapture(e.pointerId);
   drag={x:e.clientX,y:e.clientY,yaw,pitch,focus:focus.clone(),pan:e.button!==0||e.shiftKey};
-  if(tool==='path'&&!drag.pan){
+  if((tool==='path'||isWater(tool))&&!drag.pan){
     drag.positions=new Map();
     drag.last=locate(e);
   }

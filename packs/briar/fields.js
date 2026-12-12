@@ -24,13 +24,16 @@ const briarFields=(()=>{
   }
   const axes=directions.map(([q,r])=>[q+r/2,r*6/width]);
   const cache=new Map();
-  function field(i,plan){
+  function field(i,plan,water){
     const wheat=i.type==='wheat',veg=i.type==='vegetables';
-    const dry=directions.map(([q,r])=>plan?.bases.get((i.q+q)+','+(i.r+r))?.type!==i.type);
+    const dry=directions.map(([q,r])=>{
+      const tile=plan?.bases.get((i.q+q)+','+(i.r+r));
+      return (tile?.ground?.type||tile?.type)!==i.type;
+    });
     const route=plan?.routes.get(hexKey(i));
     const road=route?routeModel(route).userData.paths:null;
     const oak=plan?.oaks?.has(hexKey(i))||false;
-    const key=[i.type,dry.map(Number).join(''),oak,route?.ports.join('.'),route?.i.surface,route?.i.shape,JSON.stringify(route?.widths)].join(':');
+    const key=[water?.key,i.type,dry.map(Number).join(''),oak,route?.ports.join('.'),route?.i.surface,route?.i.shape,JSON.stringify(route?.widths)].join(':');
     if(cache.has(key))return cache.get(key);
     const p=new THREE.Group();
     ground(p);
@@ -41,7 +44,8 @@ const briarFields=(()=>{
       let d=4;
       for(const [u,v] of banks)d=Math.min(d,Math.hypot(x-u*width,z-v*width)-4.34);
       if(road)for(const [a,b,w] of road)d=Math.min(d,Math.hypot(x-a,z-b)-w-.28);
-      if(oak)d=Math.min(d,Math.hypot(x,z)-1.27);
+      if(water)d=Math.min(d,-water.depth(x,z)-.63);
+      if(oak)d=Math.min(d,Math.hypot(x,z)-1.94);
       return d+.14*Math.sin(x*4*Math.PI/width+z*Math.PI)+.08*Math.sin(z*5*Math.PI/3);
     }
     const soil=new THREE.Color(wheat?0xbf8e3b:0x705038),edge=new THREE.Color(grass);

@@ -50,6 +50,11 @@ const variants = new Map();
 // Tree species share size variation and a persistent seed by default.
 const treeSpecies=new Map();
 const variedPlots=new Map();
+const variedProps=new Set();
+function registerProp(id,build){
+  variedProps.add(id);
+  variedPlots.set(id,build);
+}
 function registerTree(type,make){
   treeSpecies.set(type,(parent,rng)=>{
     const g=group(parent);
