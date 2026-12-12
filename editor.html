@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>箱庭大世界 · 箱庭编辑器</title>
+<link rel="stylesheet" href="editor/editor.css">
+<main>
+<header><div><small>LANDSCAPE　/　01</small><h1>箱庭大世界</h1></div>
+<nav><button id="undo">撤销</button><button id="redo">重做</button><button id="home">全景</button><button id="save">导出</button><button id="load">导入</button><input id="file" type="file" accept=".json" hidden></nav></header>
+<section id="view"><div id="sync" role="status"></div><div id="hint"></div></section>
+<footer><button id="pick">选择</button><button id="inspect">选路</button><button id="ground">选地</button><button id="rotate">旋转 60° · R</button><button id="erase">移除</button><button id="minus">−</button><button id="plus">＋</button></footer>
+</main>
+<aside><div class="title">素材库 <a href="index.html">邮局图鉴 ↗</a></div>
+<div id="packs"><button data-pack="routes">道路</button><button data-pack="all">全部</button><button data-pack="pines">松风原野</button><button data-pack="london">雾都旧影</button><button data-pack="treasure">金银岛</button></div>
+<div id="district"><button id="append">＋ 雾都街区</button><button id="demo">＋ 湖畔</button><button id="island">＋ 金银岛</button></div><div id="list"></div><button id="bridges">＋ 三桥示例</button>
+<p>选择场景后移到空白处，按 R 旋转，点击放置，Esc 取消。点路面图标后点击或拖动铺路，道路自动连接，跨河时按路面自动建桥。火车放直轨，马车可放在普通道路、有轨街道或石铺广场。塔桥需两岸夹一格水面。建筑和藏宝洞可跨包放在草地、花甸、广场或沙滩上。灯塔可放在各类水面上。码头、海礁和海盗船放在海水上。点格铺设，选中物件后点空地移动。拖动旋转视角，右键拖动平移，滚轮缩放。Esc 退出放置。</p><span id="status"></span></aside>
+<script src="vendor/three.min.js"></script><script src="core/geometry.js"></script>
+<script src="packs/pines/models.js"></script>
+<script src="packs/pines/nature.js"></script><script src="packs/pines/water.js"></script><script src="packs/pines/estates.js"></script><script src="packs/pines/tiles.js"></script>
+<script src="packs/london/architecture.js"></script>
+<script src="packs/london/street.js"></script>
+<script src="packs/london/tower.js"></script>
+<script src="packs/london/boat.js"></script>
+<script src="packs/london/transport.js"></script>
+<script src="packs/london/pack.js"></script>
+<script src="packs/treasure/sea.js"></script>
+<script src="packs/treasure/plants.js"></script>
+<script src="packs/treasure/models.js"></script>
+<script src="packs/treasure/extras.js"></script>
+<script src="packs/treasure/pack.js"></script>
+<script src="editor/network.js"></script><script src="editor/roads.js"></script><script src="editor/route-cards.js"></script><script src="editor/storage.js"></script><script src="editor/district.js"></script><script src="editor/editor.js"></script>
+</html>

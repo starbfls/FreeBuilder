@@ -1,0 +1,10 @@
+# Local editor data
+/.local/
+/saves/
+
+# Development and OS files
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+Desktop.ini

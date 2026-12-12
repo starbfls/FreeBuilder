@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雾都旧影 · 建筑选样</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#ebe6d9;color:#233f40;font:14px Georgia,serif}
+body>canvas{display:none}
+main{width:min(1120px,95%);margin:18px auto}
+header,footer{display:flex;align-items:center;justify-content:space-between}
+header{padding:0 6px 14px;border-bottom:1px solid #aa9875}
+h1{font: bold 26px serif;letter-spacing:3px;margin:6px 0 0}
+small,b{color:#99613c;letter-spacing:2px}
+a,button{color:inherit;background:none;border:0;cursor:pointer;font:inherit}
+section{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+article{background:radial-gradient(ellipse at 50% 30%,#fffdf4,#e2dfd3);border:1px solid #cec5b0;border-radius:4px;overflow:hidden}
+article canvas{display:block;width:100%;touch-action:none;cursor:grab;user-select:none}
+footer{padding:2px 6% 14px}
+strong{font-size:19px;letter-spacing:2px;margin-left:10px}
+span{color:#6e6c5e;font-size:13px}
+@media(max-width:750px){section{grid-template-columns:1fr}header{flex-wrap:wrap;gap:12px}strong{font-size:16px}}
+</style>
+<main><header><div><small>FOG &amp; STONE　 /　 LONDON</small><h1>雾都旧影 · 建筑选样</h1></div>
+<div>拖动旋转　滚轮缩放　<button id="reset">复位</button>　<a href="index.html">回到书街 ↗</a></div></header>
+<section></section></main>
+<script src="../../vendor/three.min.js"></script>
+<script src="../../core/geometry.js"></script>
+<script src="../../core/gallery.js"></script>
+<script src="architecture.js"></script><script src="buildings.js"></script>
+</html>
