@@ -98,5 +98,6 @@ function planRoads(data){
       }
     }
   }
-  return {bases,routes,error:''};
+  const oaks=new Set(data.filter(i=>i.type==='elderOak').map(hexKey));
+  return {bases,routes,oaks,error:''};
 }

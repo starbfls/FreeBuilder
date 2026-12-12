@@ -30,12 +30,12 @@ renderer.setSize(150,110);
 span=7;
 for(const [type,name] of Object.entries(catalog)){
   if(type==='path'||Object.hasOwn(oldRoutes,type))continue;
-  const pack=treasurePack.ids.has(type)?'treasure':waters.includes(type)&&type!=='canal'?'shared':londonPack.ids.has(type)?'london':'pines';
-  const heading=treasurePack.labels[type]||londonPack.labels[type]||{grass:'自然与道路',lake:'连片水域',office:'建筑',bench:'独立物件'}[type];
+  const pack=briarPack.ids.has(type)?'briar':treasurePack.ids.has(type)?'treasure':waters.includes(type)&&type!=='canal'?'shared':londonPack.ids.has(type)?'london':'pines';
+  const heading=briarPack.labels[type]||treasurePack.labels[type]||londonPack.labels[type]||{grass:'自然与道路',lake:'连片水域',office:'建筑',bench:'独立物件'}[type];
   if(heading){
     const h=document.createElement('h2');
     h.dataset.source=pack;
-    h.textContent=(pack==='shared'?'共用 · ':pack==='treasure'?'金银岛 · ':pack==='london'?'雾都 · ':'松风 · ')+heading;
+    h.textContent=(pack==='briar'?'荆棘 · ':pack==='shared'?'共用 · ':pack==='treasure'?'金银岛 · ':pack==='london'?'雾都 · ':'松风 · ')+heading;
     $('list').append(h);
   }
   const model=library[type];
@@ -152,7 +152,7 @@ function historyStep(from,to){
 }
 function place(model,i,plan=network){
   model.position.copy(centre(i.q,i.r)).add(new THREE.Vector3(i.x,0,i.z));
-  model.rotation.y=routeItem(i)||i.type==='sea'?0:i.rot*step;
+  model.rotation.y=routeItem(i)||i.type==='sea'||briarFields.types.has(i.type)?0:i.rot*step;
   if(i.type==='lighthouse'){
     const base=plan.bases.get(hexKey(i));
     const narrow=streams.includes(base?.type);
@@ -211,9 +211,11 @@ function syncStreams(){
     }
   }
   const waves=world.children.map(m=>m.getObjectByName('lakeRipples')).filter(Boolean);
-  if((!currents.length&&!waves.length)||reduced.matches)return;
+  const wheat=items.some(i=>i.type==='wheat');
+  if((!currents.length&&!waves.length&&!wheat)||reduced.matches)return;
   timer=setInterval(()=>{
     if(document.hidden)return;
+    if(wheat)briarFields.time.value=performance.now()/1000;
     const phase=(performance.now()/9600)%1;
     for(const c of currents)animateStream(c.glints,c.sample,c.sign*phase);
     waves.forEach((g,n)=>{
@@ -256,7 +258,7 @@ function alignSurface(root){
 
 function buildItem(i,plan){
   const route=plan.routes.get(hexKey(i));
-  const source=routeItem(i)?routeModel(route):waters.includes(i.type)?waterModel(i,plan.bases):modelFor(i);
+  const source=briarFields.types.has(i.type)?briarFields.field(i,plan):routeItem(i)?routeModel(route):waters.includes(i.type)?waterModel(i,plan.bases):modelFor(i);
   const model=source.clone();
   if(route&&isTile(i))clearCorridor(model,i,route);
   blendBeach(model,i,plan.bases);
@@ -451,7 +453,8 @@ function hover(e){
   if(i.type==='reef')i.variant=moving?variantFor(items[selected]):reefVariant;
   if(isTile(i)||footprints[i.type]) i.x=i.z=0;
   alignVehicle(i);
-  const source=waters.includes(i.type)?waterModel(i,new Map(items.filter(isTile).map(t=>[hexKey(t),t]))):modelFor(i);
+  const source=briarFields.types.has(i.type)?briarFields.field(i,network):
+    waters.includes(i.type)?waterModel(i,network.bases):modelFor(i);
   if(preview?.userData.source!==source.uuid){
     clearPreview();
     preview=source.clone();
@@ -709,7 +712,7 @@ function filterPack(pack){
 for(const button of document.querySelectorAll('[data-pack]')){
   button.onclick=()=>filterPack(button.dataset.pack);
 }
-filterPack('treasure');
+filterPack('briar');
 
 function joinDistrict(base,region){
   if(!base.length)return region;
@@ -738,6 +741,7 @@ $('bridges').onclick=()=>{
   }
   startDistrict(area,$('bridges'),'三桥示例');
 };
+$('briar').onclick=()=>startDistrict(briarDistrict(),$('briar'),'荆棘誓约');
 $('island').onclick=()=>startDistrict(treasureDistrict(),$('island'),'金银岛');
 $('append').onclick=()=>startDistrict(londonDistrict(),$('append'),'雾都街区');
 $('demo').textContent=demoMode?'返回原布局':'＋ 湖畔';

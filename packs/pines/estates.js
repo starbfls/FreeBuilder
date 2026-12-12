@@ -45,8 +45,9 @@ function placementError(data){
           if(!train&&(route.i.surface==='rail'||route.i.shape==='circle'))
             return '马车不能放在专用铁路或环岛中心';
         }else if(train||base!=='square')return train?'请先铺设直轨':'请先铺设道路或石铺广场';
-      }else if(!naval && i.type!=='office' && !['grass','meadow','square','sand','shells','turf'].includes(base)){
-        return '地标和建筑需要草地、沙滩、花甸或广场';
+      }else if(!naval && i.type!=='office' && !(i.type==='elderOak'&&['wheat','vegetables','plough'].includes(base))
+        && !['grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){
+        return '地标和建筑需要草地、高地、沙滩、花甸或广场';
       }
       taken.add(k);
     }

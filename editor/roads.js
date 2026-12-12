@@ -158,7 +158,7 @@ function link(p,c,a,b,size){
 }
 // Cut a corridor only in the rendered copy. Removing the road restores the seeded plot.
 function clearCorridor(model,base,plan){
-  if(!['grass','meadow','forest','park','sand','shells','turf','palms','jungle'].includes(base.type))return;
+  if(!['grass','meadow','moor','heath','oakwood','deadwood','forest','park','sand','shells','turf','palms','jungle'].includes(base.type))return;
   const points=routeModel(plan).userData.paths;
   const a=base.rot*step;
   for(const child of model.children.slice(3)){
