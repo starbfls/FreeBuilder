@@ -173,5 +173,31 @@ const briarLegends=(()=>{
     mesh(g,new THREE.OctahedronGeometry(.57),0x6ad4cc,0,2.49,0).scale.y=1.36;
     mesh(g,new THREE.TorusGeometry(1.04,.058,6,32),gold,0,2.52,0);
   }
-  return {elder,circle,swans,lilies,reeds,jetty,sanctuary};
+  function rowboat(p){
+    // Cross sections from the square stern to the raised bow.
+    const hull=[[-1.42,.34,.39],[-.91,.54,.34],[0,.6,.32],[.87,.46,.39],[1.56,.025,.59]];
+    for(let j=1;j<hull.length;j++){
+      const [x,w,h]=hull[j-1],[u,v,t]=hull[j];
+      const section=group(p,(x+u)/2,0,0);
+      box(section,bark,0,.072,0,u-x,.1,(w+v)*.8);
+      for(const s of [-1,1]){
+        const side=group(section,0,(h+t)/2,s*(w+v)/2);
+        side.rotation.y=-s*Math.atan2(v-w,u-x);
+        side.rotation.z=Math.atan2(t-h,Math.hypot(u-x,v-w));
+        const length=Math.hypot(u-x,v-w,t-h)+.035;
+        for(let k=0;k<3;k++)
+          box(side,k===1?0x99582e:oak,0,-.33+k*.13,s*(k-2)*.045,length,.145,.096);
+        box(side,0xd19a5e,0,0,0,length,.074,.115);
+      }
+    }
+    box(p,oak,-1.42,.22,0,.095,.35,.72);
+    for(const x of [-.88,.18,.79])box(p,0xbc854e,x,.28,0,.25,.085,x===.18?1.13:.94);
+    for(const s of [-1,1]){
+      const oar=group(p,-.08,.46,s*.24);
+      oar.rotation.y=s*.19;
+      box(oar,bark,0,0,0,1.86,.058,.06);
+      box(oar,0xc79962,-.91,0,0,.48,.068,.15);
+    }
+  }
+  return {elder,circle,rowboat,swans,lilies,reeds,jetty,sanctuary};
 })();

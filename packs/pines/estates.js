@@ -1,3 +1,5 @@
+const railVehicles=new Set(['engine','passengerCoach']);
+const roadVehicles=new Set(['carriage','coveredWagon','cultureBus']);
 // Axial offsets are relative to the anchor picked by the user.
 const footprints={
   office:[[0,0]],
@@ -31,30 +33,30 @@ function placementError(data){
       if(tower&&!water&&!i.legacyLand)return '灯塔需要放在水面上';
       const coastal=['pier','reef','wreck','dinghy','seaArch','coral','schooner'].includes(i.type);
       if(coastal&&base!=='sea')return '请放在海水地块上';
-      const lakeBuilding=['lakeShrine','fisherPier'].includes(i.type);
-      const floating=['swans','lilies','reedBed'].includes(i.type);
+      const lakeBuilding=['lotusPavilion','lakeShrine','fisherPier'].includes(i.type);
+      const floating=['wupeng','suKoi','rowboat','swans','lilies','reedBed'].includes(i.type);
       if(lakeBuilding&&!landmarkWater.includes(base))return '请在湖泊、海水或纯水面上铺满建筑占地';
       if(floating&&!landmarkWater.includes(base)&&base!=='wide')return '水面装饰需要湖泊、海水、纯水面或宽河道';
-      const naval=lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(i.type==='towerBridge'&&index===1);
+      const naval=lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(['moonBridge','towerBridge'].includes(i.type)&&index===1);
       const route=network.routes.get(k);
-      const vehicle=['engine','carriage','coveredWagon'].includes(i.type);
+      const vehicle=railVehicles.has(i.type)||roadVehicles.has(i.type);
       if(i.type==='steamer'&&streams.includes(base))return '窄船需要较宽的水面';
-      if(naval&&!water)return i.type==='steamer'?'窄船需要水面':'塔桥中间格需要水面';
-      if(!naval&&water&&!vehicle)return i.type==='towerBridge'?'塔桥两端需要陆地':'请先移走水面上的建筑或物件';
+      if(naval&&!water)return i.type==='steamer'?'窄船需要水面':'桥梁中间格需要水面';
+      if(!naval&&water&&!vehicle)return ['moonBridge','towerBridge'].includes(i.type)?'桥梁两端需要陆地':'请先移走水面上的建筑或物件';
       if(!footprints[i.type])continue;
       if(taken.has(k))return '地标或建筑占地重叠，请换个位置';
       if(vehicle){
-        const train=i.type==='engine';
+        const train=railVehicles.has(i.type);
         if(route){
-          if(train&&(route.bridge||route.ports.length!==2||mod6(route.ports[0]-route.ports[1])!==3||!rails(route.i.surface)))
-            return '蒸汽火车需要陆地直轨';
+          if(train&&(route.bridge||route.ports.length!==2||!rails(route.i.surface)))
+            return '车头和车厢需要陆地直轨或弯轨';
           if(!train&&(route.i.surface==='rail'||route.i.shape==='circle'))
-            return '马车不能放在专用铁路或环岛中心';
+            return '车辆不能放在专用铁路或环岛中心';
         }else if(i.type==='coveredWagon'){
-          if(!['grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
-        }else if(train||base!=='square')return train?'请先铺设直轨':'请先铺设道路或石铺广场';
+          if(!['suPaving','suMoss','suAutumn','grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
+        }else if(train||base!=='square')return train?'请先铺设铁轨':'请先铺设道路或石铺广场';
       }else if(!naval && i.type!=='office' && !(i.type==='elderOak'&&['wheat','vegetables','plough'].includes(base))
-        && !['grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){
+        && !['suPaving','suMoss','suAutumn','grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){
         return '地标和建筑需要草地、高地、沙滩、花甸或广场';
       }
       taken.add(k);

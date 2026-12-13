@@ -1,5 +1,5 @@
 const routeModels=new Map();
-const roadTones={stone:0xab987c,dirt:0xb78a58,cobble:0x857a70,asphalt:0x505054,board:0x775039,snow:0xd9e1df,rail:0x746e64,tram:0x56595a};
+const roadTones={suPath:0x697843,stone:0xab987c,dirt:0xb78a58,cobble:0x857a70,asphalt:0x505054,board:0x775039,snow:0xd9e1df,rail:0x746e64,tram:0x56595a};
 const directionVector=d=>new THREE.Vector2(Math.cos(d*step),-Math.sin(d*step));
 const halfHex=width/2;
 function routeModel(plan){
@@ -36,7 +36,8 @@ function routeModel(plan){
     }
     if(!multi){
       const f=frame(.5);
-      root.userData.midpoint={x:f.point.x,z:f.point.y,y:f.h,angle:-Math.atan2(f.dir.y,f.dir.x),width:f.w};
+      const axle=frame(.23).point.clone().lerp(frame(.77).point,.5);
+      root.userData.midpoint={axleX:axle.x,axleZ:axle.y,x:f.point.x,z:f.point.y,y:f.h,angle:-Math.atan2(f.dir.y,f.dir.x),width:f.w};
     }
     const frames=Array.from({length:n+1},(_,j)=>frame(j/n));
     paths.push(...frames.map(f=>[f.point.x,f.point.y,f.w]));
@@ -84,6 +85,15 @@ function routeModel(plan){
       const row=group(unit);
       row.rotation.z=Math.atan2(frame(t+.01).h-frame(t-.01).h,length*.02);
       if(railway)box(row,0x563d2a,0,.03,0,.158,.074,1.54*f.w);
+      if(kind==='suPath'){
+        const d=length/count,split=.27*Math.sin(j*2.35);
+        for(const side of [-1,1]){
+          const size=(1-side*split)*f.w;
+          const slab=box(row,[0xa7a894,0xc0bca8,0x93968a][(j+side+1)%3],0,.024,(side+split)*f.w/2,d*.88,.06,size*.87);
+          slab.rotation.y=.076*Math.sin(j+side);
+          if(j%3)stone(row,0x81904c,side*d*.24,.048,side*f.w*.86,.115).scale.set(1.14,.28,.8);
+        }
+      }
       if(['stone','cobble','board'].includes(kind)){
         const cols=kind==='board'?1:kind==='stone'?2:5;
         for(let l=0;l<cols;l++){
@@ -158,7 +168,7 @@ function link(p,c,a,b,size){
 }
 // Cut a corridor only in the rendered copy. Removing the road restores the seeded plot.
 function clearCorridor(model,base,plan){
-  if(!['grass','meadow','moor','heath','oakwood','deadwood','forest','park','sand','shells','turf','palms','jungle'].includes(base.type))return;
+  if(!['suAutumn','suMoss','suBamboo','osmanthusGrove','bananaGrove','goldGrove','mapleGrove','silkGrove','grass','meadow','moor','heath','oakwood','deadwood','forest','park','sand','shells','turf','palms','jungle'].includes(base.type))return;
   const points=routeModel(plan).userData.paths;
   const a=base.rot*step;
   for(const child of model.children.slice(3)){

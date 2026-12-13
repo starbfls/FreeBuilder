@@ -4,6 +4,7 @@ const waterTools=['river','wide','canal','lake','sea','openWater'];
 const isWater=type=>waterTools.includes(type)||type==='bend';
 const waterRadius={river:1.02,bend:1.02,wide:1.85,canal:1.45};
 const bankTypes={
+  bananaGrove:"suMoss",osmanthusGrove:"suMoss",suBamboo:"suMoss",goldGrove:"suAutumn",mapleGrove:"suAutumn",silkGrove:"suAutumn",
   forest:'grass',meadow:'grass',park:'grass',heath:'moor',oakwood:'moor',deadwood:'moor',
   wheat:'moor',vegetables:'moor',plough:'moor',shells:'sand',palms:'sand',jungle:'turf'
 };

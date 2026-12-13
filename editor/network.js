@@ -1,11 +1,11 @@
 // Infrastructure is stored separately from terrain. Bridge geometry is derived.
-const surfaces={dirt:'泥土路',stone:'石板路',cobble:'鹅卵石路',asphalt:'城市马路',board:'木栈道',snow:'雪地小径',rail:'铁路',tram:'有轨街道'};
+const surfaces={suPath:'青苔石径',dirt:'泥土路',stone:'石板路',cobble:'鹅卵石路',asphalt:'城市马路',board:'木栈道',snow:'雪地小径',rail:'铁路',tram:'有轨街道'};
 const forms={auto:null,straight:[0,3],bend:[0,2],tight:[0,1],fork:[0,2,4],tee:[0,2,3],cross:[0,1,3,4],circle:[0,1,2,3,4,5],end:[0]};
 const styles={auto:'随路面',wood:'木桥',stone:'石桥',steel:'钢桁架桥'};
 const oldRoutes={road:'stone',turn:'stone',avenue:'asphalt',avenueTurn:'asphalt',tracks:'rail',trackTurn:'rail',tram:'tram',bridge:'stone'};
 const routeItem=i=>i?.type==='path';
 const rails=s=>s==='rail'||s==='tram';
-const pavement={dirt:.85,stone:.91,cobble:1.19,asphalt:londonBridge.avenueHalf,board:.88,snow:.92,rail:1.18,tram:1.52};
+const pavement={suPath:.79,dirt:.85,stone:.91,cobble:1.19,asphalt:londonBridge.avenueHalf,board:.88,snow:.92,rail:1.18,tram:1.52};
 const pathsAtWater=['river','bend','wide','canal'];
 const landmarkWater=['lake','openWater','sea'];
 const pathNames={auto:'自动连接',straight:'直线',bend:'缓弯',tight:'急弯',fork:'三岔',tee:'T 形',cross:'交叉',circle:'环岛',end:'尽头'};
@@ -32,7 +32,7 @@ function waterways(base){
 function bridgeKind(i){
   if(i.style!=='auto')return i.style;
   if(rails(i.surface))return 'steel';
-  return ['stone','asphalt','cobble'].includes(i.surface)?'stone':'wood';
+  return ['suPath','stone','asphalt','cobble'].includes(i.surface)?'stone':'wood';
 }
 function planRoads(data){
   const bases=new Map(), routes=new Map(), sockets=new Map(), blocked=new Set();
@@ -45,13 +45,13 @@ function planRoads(data){
         i.x!==0||i.z!==0||routes.has(key))return fail('道路配置无效或同格重复');
       routes.set(key,{i,ports:forms[i.shape]?.map(d=>mod6(i.rot+d)),widths:{}});
     }
-    if(footprints[i.type]&&!['engine','carriage','coveredWagon'].includes(i.type)){
+    if(footprints[i.type]&&!railVehicles.has(i.type)&&!roadVehicles.has(i.type)){
       for(const c of occupied(i))blocked.add(hexKey(c));
-      if(['northStation','highlandStation','towerBridge'].includes(i.type)){
-        const reach=i.type==='highlandStation'?1:2;
+      if(['jiangnanStation','northStation','highlandStation','moonBridge','towerBridge'].includes(i.type)){
         for(const d of [mod6(i.rot),mod6(i.rot+3)]){
           const [q,r]=directions[d];
-          sockets.set((i.q+reach*q)+','+(i.r+reach*r)+':'+mod6(d+3),i.type==='towerBridge'?'asphalt':'rail');
+          const reach=i.type==='highlandStation'||(i.type==='jiangnanStation'&&d!==mod6(i.rot))?1:2;
+          sockets.set((i.q+reach*q)+','+(i.r+reach*r)+':'+mod6(d+3),i.type==='towerBridge'?'asphalt':i.type==='moonBridge'?'stone':'rail');
         }
       }
     }
@@ -101,6 +101,7 @@ function planRoads(data){
     }
   }
   const oaks=new Set(data.filter(i=>i.type==='elderOak').map(hexKey));
-  const stationAxes=new Map(data.filter(i=>i.type==='highlandStation').map(i=>[hexKey(i),i.rot]));
+  const stationAxes=new Map(data.filter(i=>['highlandStation','jiangnanStation'].includes(i.type))
+    .flatMap(i=>occupied(i).map(c=>[hexKey(c),i.rot])));
   return {bases,routes,hydro,oaks,stationAxes,error:''};
 }

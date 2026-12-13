@@ -22,12 +22,12 @@ function renderRouteCards(){
     draw();
     const card=document.createElement('button');
     card.dataset.group='routes';
-    card.dataset.source='shared';
+    card.dataset.source=surface==='suPath'?'gusu':'shared';
     card.dataset.surface=surface;
     card.innerHTML='<img alt="" src="'+canvas.toDataURL()+'">'+name;
     card.onclick=()=>selectSurface(surface);
     routeCards.set(surface,card);
-    $('list').insertBefore(card,anchor);
+    $('list').insertBefore(card,surface==='suPath'?buttons.rainGarden.previousElementSibling:anchor);
     scene.remove(sample);
   }
 }

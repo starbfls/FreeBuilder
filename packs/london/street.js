@@ -110,5 +110,5 @@ function tree(quay,x,z,rng){
     leaf.scale.y=.83+rng()*.4;
   }
 }
-return {shop,phone,lamp,tree};
+return {sign,shop,phone,lamp,tree};
 })();

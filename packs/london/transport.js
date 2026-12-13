@@ -48,6 +48,48 @@ const londonTransport=(()=>{
       round(axle,gold,0,0,0,r*.24,.19).rotation.x=Math.PI/2;
     }
   }
+  function coupling(p,s,x){
+    const gap=width/2-x;
+    const bar=group(p,s*x,.73,0);
+    bar.name='drawbar'+s;
+    box(bar,iron,s*gap/2,0,0,gap,.13,.16);
+    for(const k of [-1,1]){
+      box(p,iron,s*(x+gap*.39),.78,k*.45,gap*.78,.116,.105);
+      round(p,iron,s*(x+gap*.79),.78,k*.45,.129,.072).rotation.z=Math.PI/2;
+    }
+  }
+  function passengerCoach(root){
+    const p=group(root,0,.14,0);
+    const cream=0xedd2a0,glass=0x2d4349;
+    box(p,iron,0,.69,0,6.18,.19,1.53);
+    box(p,green,0,1.52,0,5.83,1.56,1.52);
+    box(p,cream,0,1.78,0,5.85,.88,1.55);
+    for(const s of [-1,1]){
+      for(const x of [1.73,2.47])wheel(p,s*x,.372,.58);
+      box(p,iron,s*2.1,.42,0,1.31,.16,1.25);
+      coupling(p,s,3.08);
+      box(p,iron,s*3,1.55,0,.19,1.57,.91);
+      const side=group(p);
+      if(s<0)side.rotation.y=Math.PI;
+      for(let i=-4;i<=4;i++){
+        const x=i*.639;
+        if(Math.abs(i)===4){
+          box(side,oak,x,1.52,.79,.53,1.47,.05);
+          box(side,iron,x,.68,.85,.58,.087,.19);
+        }
+        box(side,gold,x,1.79,.823,.488,.665,.038);
+        box(side,glass,x,1.79,.846,.425,.608,.025);
+        box(side,cream,x,1.93,.865,.43,.037,.023);
+      }
+      for(const y of [.91,1.29])box(side,gold,0,y,.775,4.49,.043,.028);
+      londonStreet.sign(side,'NORTH   •   2',0,1.09,.79,1.31,.29,'#193d35');
+    }
+    for(let i=-4;i<=4;i++){
+      const a=i*.174;
+      box(p,0x384343,0,1.41+1.23*Math.cos(a),1.23*Math.sin(a),6.17,.094,.223).rotation.x=a;
+    }
+    for(let j=-2;j<=2;j++)round(p,iron,j,2.727,0,.117,.127,.146);
+  }
   function engine(root){
     const p=group(root,0,.14,0);
     for(const x of [-1.52,-.62,.28])wheel(p,x,.434,.58);
@@ -70,6 +112,11 @@ const londonTransport=(()=>{
       box(p,0xbfb698,-.61,.4,s*.71,2.12,.1,.064);
       round(p,iron,2.29,.79,s*.44,.123,.22).rotation.z=Math.PI/2;
     }
+    box(p,green,-2.61,1.11,0,1.01,.71,1.26);
+    box(p,red,-2.64,.78,0,1.04,.21,1.36);
+    wheel(p,-2.69,.314,.58);
+    for(let i=0;i<9;i++)stone(p,0x323132,-2.91+i%3*.29,1.47,Math.floor(i/3)*.32-.32,.21);
+    coupling(p,-1,3.14);
     lantern(p,2.14,1.94,.035);
   }
   function carriage(root){
@@ -100,6 +147,38 @@ const londonTransport=(()=>{
     round(horse,iron,-.81,.85,0,.092,.82,.055).rotation.z=-.34;
     box(horse,iron,0,1.22,0,.126,.583,.741);
   }
-  return {route,engine,carriage};
+  function cultureBus(root){
+    const p=group(root,0,.054,0),scarlet=0xce3026,glass=0x30454d,cream=0xffe6b2;
+    box(p,iron,0,.38,0,4.14,.18,1.43);
+    box(p,scarlet,-.04,1.48,0,4.16,2.18,1.48);
+    box(p,cream,-.04,1.65,0,4.2,.09,1.51);
+    box(p,scarlet,-.04,2.62,0,4.23,.14,1.56);
+    box(p,0xe34a36,-.04,2.71,0,4.06,.08,1.39);
+    for(const s of [-1,1]){
+      const side=group(p);
+      if(s<0)side.rotation.y=Math.PI;
+      for(const x of [-1.34,1.34]){
+        for(const [z,r,c] of [[.725,.36,0x202126],[.805,.215,red],[.828,.095,gold]])
+          round(side,c,x,.36,z,r,z===.725?.19:.05,r,16).rotation.x=Math.PI/2;
+      }
+      for(const y of [1.14,2.25])for(let n=-2;n<=2;n++){
+        const x=n*.79;
+        box(side,glass,x,y,.75,.7,.54,.035);
+        box(side,0x68828a,x,y+.18,.772,.67,.12,.02);
+      }
+      londonStreet.sign(side,'C U L T U R E   •   L O N D O N',0,1.695,.78,3.54,.4,'#193d3b');
+      box(p,iron,2.05,1.15,s*.35,.045,.58,.63);
+      box(p,glass,2.05,2.25,s*.35,.045,.52,.63);
+      round(p,cream,2.085,.61,s*.54,.105,.08).rotation.z=Math.PI/2;
+      box(p,iron,s*2.1,.37,0,.17,.12,1.56);
+      box(p,glass,-2.13,2.24,s*.34,.04,.5,.61);
+    }
+    const front=group(p,2.08,0,0);
+    front.rotation.y=Math.PI/2;
+    londonStreet.sign(front,'15   MUSEUM',0,1.705,0,1.4,.36,'#202625');
+    box(front,iron,0,.62,0,.69,.36,.07);
+    for(let n=-2;n<=2;n++)box(front,gold,n*.12,.62,.045,.024,.31,.02);
+  }
+  return {route,engine,passengerCoach,carriage,cultureBus};
 })();
 

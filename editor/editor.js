@@ -20,6 +20,7 @@ function draw(){
   renderer.render(scene,camera);
 }
 
+const alignedVehicles=[...railVehicles,...roadVehicles,'steamer'];
 let nextPropVariant=Math.floor(Math.random()*24);
 let tool=null, angle=0, selected=null, preview=null;
 const buttons={};
@@ -30,12 +31,12 @@ renderer.setSize(150,110);
 span=7;
 for(const [type,name] of waterPalette()){
   if(type==='path'||Object.hasOwn(oldRoutes,type))continue;
-  const pack=isWater(type)?'shared':briarPack.ids.has(type)?'briar':treasurePack.ids.has(type)?'treasure':londonPack.ids.has(type)?'london':'pines';
-  const heading=isWater(type)?(type==='river'?'连片水域':null):briarPack.labels[type]||treasurePack.labels[type]||londonPack.labels[type]||{grass:'自然地块',office:'建筑',bench:'独立物件'}[type];
+  const pack=isWater(type)?'shared':gusuPack.ids.has(type)?'gusu':briarPack.ids.has(type)?'briar':treasurePack.ids.has(type)?'treasure':londonPack.ids.has(type)?'london':'pines';
+  const heading=isWater(type)?(type==='river'?'连片水域':null):gusuPack.labels[type]||briarPack.labels[type]||treasurePack.labels[type]||londonPack.labels[type]||{grass:'自然地块',office:'建筑',bench:'独立物件'}[type];
   if(heading){
     const h=document.createElement('h2');
     h.dataset.source=pack;
-    h.textContent=(pack==='briar'?'荆棘 · ':pack==='shared'?'共用 · ':pack==='treasure'?'金银岛 · ':pack==='london'?'雾都 · ':'松风 · ')+heading;
+    h.textContent=(pack==='gusu'?'姑苏 · ':pack==='briar'?'荆棘 · ':pack==='shared'?'共用 · ':pack==='treasure'?'金银岛 · ':pack==='london'?'雾都 · ':'松风 · ')+heading;
     $('list').append(h);
   }
   const model=library[type];
@@ -122,6 +123,18 @@ if(!shared)try{
   else if(raw)protectSave=true;
 }catch{protectSave=true}
 const past=[],future=[];
+// Only a station edit may consume existing rail tiles. Keep the underlying
+// terrain and let normal validation reject conflicts with vehicles and roads.
+const railStations=new Set(['northStation','highlandStation','jiangnanStation']);
+function stationLayout(data,station){
+  if(!railStations.has(station.type))return data;
+  const cells=new Set(occupied(station).map(hexKey));
+  return data.filter(t=>!(routeItem(t)&&rails(t.surface)&&cells.has(hexKey(t))));
+}
+function commitPlacement(data,placed,keepSelected=false){
+  const next=stationLayout(data,placed);
+  commit(next,keepSelected?next.indexOf(placed):null);
+}
 function commit(next,index=null){
   const plan=planRoads(next);
   if(plan.error){$('hint').textContent=plan.error;return}
@@ -131,7 +144,7 @@ function commit(next,index=null){
       delete tower.legacyLand;
       return tower;
     }
-    if(!['engine','carriage','coveredWagon','steamer'].includes(i.type))return i;
+    if(!alignedVehicles.includes(i.type))return i;
     const vehicle={...i};
     alignVehicle(vehicle,next,plan);
     return vehicle;
@@ -168,7 +181,8 @@ function place(model,i,plan=network){
       }
     }
   }
-  if(i.type==='carriage'||i.type==='coveredWagon'){
+  if(railVehicles.has(i.type))poseTrain(model,i,plan.routes.get(hexKey(i)));
+  if(roadVehicles.has(i.type)){
     const route=plan.routes.get(hexKey(i));
     if(route)poseCarriage(model,i,route);
   }
@@ -356,9 +370,10 @@ function rotate(){
   }else if(selected!==null){
     const current=items[selected];
     const base=items.find(i=>isTile(i)&&same(i,current));
-    const fixed=['engine','carriage','coveredWagon','steamer'].includes(current.type)
+    const fixed=alignedVehicles.includes(current.type)
       && (network.routes.has(hexKey(current))||['canal','wide'].includes(base?.type));
-    commit(items.map((i,n)=>n===selected?{...i,rot:mod6(i.rot+(fixed?3:1))}:i),selected);
+    const rotated={...current,rot:mod6(current.rot+(fixed?3:1))};
+    commitPlacement(items.map((i,n)=>n===selected?rotated:i),rotated,true);
   }
 }
 function erase(){
@@ -391,10 +406,39 @@ function locate(e){
   return {...tile(q,r,tool,angle),x:offset.x,z:offset.z};
 }
 // The stored direction stays on the hex grid. Only the rendered model follows the bend.
+// The body is rigid. Centre it between the wheel sets, then aim each
+// drawbar at the shared boundary so adjacent cars meet on a bend.
+function poseTrain(model,i,route){
+  model.scale.set(1,1,1);
+  const mid=route&&rails(route.i.surface)&&routeModel(route).userData.midpoint;
+  const facing=mid&&i.rot===route.ports[0];
+  const turn=mid?Math.abs(mod6(route.ports[0]-route.ports[1])-3):0;
+  if(turn){
+    model.rotation.y=mid.angle+(facing?Math.PI:0);
+    model.position.x+=mid.axleX;
+    model.position.z+=mid.axleZ;
+    const length=turn===1?.79:.4;
+    model.scale.set(length,1,turn===1?1:.86);
+  }
+  for(const s of [-1,1]){
+    const bar=model.getObjectByName('drawbar'+s);
+    if(!bar)continue;
+    bar.rotation.y=0;
+    bar.scale.x=1;
+    if(!turn)continue;
+    const port=route.ports[(s===1)===facing?0:1];
+    const end=directionVector(port).multiplyScalar(width/2);
+    const v=new THREE.Vector3(end.x-mid.axleX,0,end.y-mid.axleZ)
+      .applyAxisAngle(new THREE.Vector3(0,1,0),-model.rotation.y).divide(model.scale);
+    v.x-=bar.position.x;
+    bar.rotation.y=Math.atan2(-s*v.z,s*v.x);
+    bar.scale.x=v.length()/(width/2-Math.abs(bar.position.x));
+  }
+}
 function poseCarriage(model,i,route){
   const mid=routeModel(route).userData.midpoint;
   const facing=i.rot===route.ports[0];
-  const raised=['stone','cobble','board'].includes(route.i.surface);
+  const raised=['suPath','stone','cobble','board'].includes(route.i.surface);
   const height=route.bridge&&bridgeKind(route.i)==='wood'?.1:raised?.055:route.i.surface==='tram'?.092:0;
   let scale=1;
   if(mid){
@@ -408,7 +452,7 @@ function poseCarriage(model,i,route){
   model.position.y=(mid?.y??.081)+height-.054*scale;
 }
 function alignVehicle(i,data=items,plan=network){
-  if(!['engine','carriage','coveredWagon','steamer'].includes(i.type))return;
+  if(!alignedVehicles.includes(i.type))return;
   const base=data.find(t=>isTile(t)&&same(t,i));
   const path=plan?.routes.get(hexKey(i));
   if(path&&i.type!=='steamer'){
@@ -473,7 +517,7 @@ function hover(e){
     scene.add(preview);
   }
   if(footprints[i.type]){
-    const error=placementError([...items.filter((t,n)=>n!==selected),i]);
+    const error=placementError(stationLayout([...items.filter((t,n)=>n!==selected),i],i));
     markCells(i,error);
     $('hint').textContent=error||(catalog[i.type]||'旧北岸站 · 2格')+' · '+i.rot*60+'° · 点击确认';
   }
@@ -541,13 +585,13 @@ function clickAt(e){
     }
   }
   alignVehicle(pos);
-  if(moving)commit(items.map((i,n)=>n===selected?pos:i));
+  if(moving)commitPlacement(items.map((i,n)=>n===selected?pos:i),pos);
   else if(variedProps.has(pos.type)){
     pos.variant=nextPropVariant;
     const previous=items;
     commit([...items,pos]);
     if(items!==previous)nextPropVariant=(nextPropVariant+1+Math.floor(Math.random()*23))%24;
-  }else commit([...items,pos]);
+  }else commitPlacement([...items,pos],pos);
 }
 // Interpolate between pointer samples so a fast stroke cannot skip a hex.
 function extendStroke(e){
@@ -711,7 +755,7 @@ function filterPack(pack){
     const source=node.dataset.source;
     const road=node.dataset.group==='routes';
     node.style.order=source===pack?-1:0;
-    node.hidden=pack==='routes'?!road:pack!=='all'&&source!=='shared'&&source!==pack;
+    node.hidden=node.dataset.surface==='suPath'?pack!=='gusu':pack==='routes'?!road:pack!=='all'&&source!=='shared'&&source!==pack;
   }
   for(const b of document.querySelectorAll('[data-pack]')){
     const active=b.dataset.pack===pack;
@@ -723,7 +767,7 @@ function filterPack(pack){
 for(const button of document.querySelectorAll('[data-pack]')){
   button.onclick=()=>filterPack(button.dataset.pack);
 }
-filterPack('briar');
+filterPack('gusu');
 
 function joinDistrict(base,region){
   if(!base.length)return region;
@@ -752,6 +796,7 @@ $('bridges').onclick=()=>{
   }
   startDistrict(area,$('bridges'),'三桥示例');
 };
+$('gusu').onclick=()=>startDistrict(gusuDistrict(),$('gusu'),'墨染姑苏');
 $('briar').onclick=()=>startDistrict(briarDistrict(),$('briar'),'荆棘誓约');
 $('island').onclick=()=>startDistrict(treasureDistrict(),$('island'),'金银岛');
 $('append').onclick=()=>startDistrict(londonDistrict(),$('append'),'雾都街区');

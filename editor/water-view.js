@@ -79,7 +79,7 @@ const hydro=(()=>{
     if(cache.has(key))return cache.get(key);
     const lines=link?paths(i,link):[];
     const p=new THREE.Group(),rng=randomSource(seed+7);
-    const grass=new THREE.Color(({moor:0x75875e,turf:0x9faa55,sand:0xe9cf98,square:0x9b9180})[base]||0x94a95e);
+    const grass=new THREE.Color(({suMoss:0x899257,suAutumn:0xc2b375,suPaving:0xbfb5a1,moor:0x75875e,turf:0x9faa55,sand:0xe9cf98,square:0x9b9180})[base]||0x94a95e);
     function depth(x,z){
       let d=link?nearest(lines,x,z):4,edge=half,limit=null;
       for(const s of sides){

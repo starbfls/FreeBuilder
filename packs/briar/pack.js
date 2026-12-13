@@ -52,6 +52,7 @@ const briarPack=(()=>{
     });
     add(id,name,make);
   }
+  add('rowboat','小木船',briarLegends.rowboat);
   addProp('swans','天鹅群',briarLegends.swans);
   addProp('lilies','睡莲',briarLegends.lilies);
   addProp('reedBed','芦苇丛',briarLegends.reeds);

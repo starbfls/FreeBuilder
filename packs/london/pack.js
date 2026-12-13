@@ -204,7 +204,9 @@ const londonPack=(()=>{
   add('tea','茶室',p=>londonStreet.shop(group(p,0,0,1.02),0,1.8,2.91,0x965138,0x593935,'TEA ROOM'),1.54,one);
   labels.engine='交通与街头物件';
   add('engine','蒸汽火车',londonTransport.engine,1,one);
+  add('passengerCoach','火车厢',londonTransport.passengerCoach,1,one);
   add('carriage','马车',londonTransport.carriage,1,one);
+  add('cultureBus','文化巴士',londonTransport.cultureBus,1,one);
   add('steamer','蒸汽窄船',p=>steamPacket(group(p,0,.042,0)),1,one);
   add('phone','电话亭',londonStreet.phone,1.12);
   add('gaslight','煤气灯',londonStreet.lamp,1.18);

@@ -11,8 +11,8 @@
 <footer><button id="pick">选择</button><button id="inspect">选路</button><button id="ground">选地</button><button id="rotate">旋转 60° · R</button><button id="erase">移除</button><button id="minus">−</button><button id="plus">＋</button></footer>
 </main>
 <aside><div class="title">素材库 <a href="index.html">邮局图鉴 ↗</a></div>
-<div id="packs"><button data-pack="routes">道路</button><button data-pack="all">全部</button><button data-pack="pines">松风原野</button><button data-pack="london">雾都旧影</button><button data-pack="treasure">金银岛</button><button data-pack="briar">荆棘誓约</button></div>
-<div id="district"><button id="append">＋ 雾都街区</button><button id="demo">＋ 湖畔</button><button id="island">＋ 金银岛</button><button id="briar">＋ 荆棘誓约</button></div><div id="list"></div><button id="bridges">＋ 三桥示例</button>
+<div id="packs"><button data-pack="routes">道路</button><button data-pack="all">全部</button><button data-pack="pines">松风原野</button><button data-pack="london">雾都旧影</button><button data-pack="treasure">金银岛</button><button data-pack="gusu">墨染姑苏</button><button data-pack="briar">荆棘誓约</button></div>
+<div id="district"><button id="append">＋ 雾都街区</button><button id="demo">＋ 湖畔</button><button id="island">＋ 金银岛</button><button id="gusu">＋ 墨染姑苏</button><button id="briar">＋ 荆棘誓约</button></div><div id="list"></div><button id="bridges">＋ 三桥示例</button>
 <p>选择场景后移到空白处，按 R 旋转，点击放置，Esc 取消。连片水域可拖动铺设，选地后移除水系恢复原地形。点路面图标后点击或拖动铺路，道路自动连接，跨河时按路面自动建桥。火车放直轨，马车可放在普通道路、有轨街道或石铺广场。塔桥需两岸夹一格水面。建筑和藏宝洞可跨包放在草地、花甸、广场或沙滩上。灯塔可放在各类水面上。码头、海礁和海盗船放在海水上。点格铺设，选中物件后点空地移动。拖动旋转视角，右键拖动平移，滚轮缩放。Esc 退出放置。</p><span id="status"></span></aside>
 <script src="vendor/three.min.js"></script><script src="core/geometry.js"></script>
 <script src="packs/pines/models.js"></script>
@@ -34,6 +34,14 @@
 <script src="packs/briar/travel.js"></script>
 <script src="packs/briar/legends.js"></script>
 <script src="packs/briar/pack.js"></script>
+<script src="packs/gusu/craft.js"></script>
+<script src="packs/gusu/nature.js"></script>
+<script src="packs/gusu/landmarks.js"></script>
+<script src="packs/gusu/street.js"></script>
+<script src="packs/gusu/station.js"></script>
+<script src="packs/gusu/culture.js"></script>
+<script src="packs/gusu/gardens.js"></script>
+<script src="packs/gusu/pack.js"></script>
 <script src="editor/hydrology.js"></script><script src="editor/water-view.js"></script>
 <script src="editor/network.js"></script><script src="editor/roads.js"></script><script src="editor/route-cards.js"></script><script src="editor/storage.js"></script><script src="editor/district.js"></script><script src="editor/editor.js"></script>
 </html>
