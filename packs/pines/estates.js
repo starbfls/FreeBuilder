@@ -1,5 +1,5 @@
 const railVehicles=new Set(['engine','passengerCoach']);
-const roadVehicles=new Set(['carriage','coveredWagon','cultureBus']);
+const roadVehicles=new Set(['carriage','coveredWagon','cultureBus','rickshaw']);
 // Axial offsets are relative to the anchor picked by the user.
 const footprints={
   office:[[0,0]],
@@ -52,6 +52,8 @@ function placementError(data){
             return '车头和车厢需要陆地直轨或弯轨';
           if(!train&&(route.i.surface==='rail'||route.i.shape==='circle'))
             return '车辆不能放在专用铁路或环岛中心';
+        }else if(i.type==='rickshaw'){
+          if(!['square','suPaving'].includes(base))return '黄包车需要道路、石铺广场或青砖院';
         }else if(i.type==='coveredWagon'){
           if(!['suPaving','suMoss','suAutumn','grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
         }else if(train||base!=='square')return train?'请先铺设铁轨':'请先铺设道路或石铺广场';

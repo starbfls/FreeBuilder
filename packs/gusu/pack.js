@@ -1,5 +1,5 @@
 const gusuPack=(()=>{
-  const ids=new Set(),labels={suAutumn:'水巷与秋林',rainGarden:'园林与街坊',oldMaple:'山石与古木',silkWheel:'丝作与庭院',wupeng:'水上风物'};
+  const ids=new Set(),labels={suAutumn:'水巷与秋林',rainGarden:'园林与街坊',oldMaple:'山石与古木',rickshaw:'车马与市井',silkWheel:'丝作与庭院',wupeng:'水上风物'};
   const one=[[0,0]],pair=[[0,0],[1,0]],row=[[-1,0],[0,0],[1,0]];
   const {tree,terrainModel,bamboo,rock}=suNature;
   const {garden,tower,bridge,tea}=suLandmarks;
@@ -56,6 +56,7 @@ const gusuPack=(()=>{
       make(model,rng);briarStone.batch(model);p.add(model);
     });add(id,name,make);
   }
+  add('rickshaw','黄包车',suStreet.rickshaw,one);
   add('silkWheel','缫丝车',wheel);
   add('silkRack','晾绸架',silk);
   // Keep old placements loadable without listing these components.

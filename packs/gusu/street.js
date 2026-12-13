@@ -74,5 +74,52 @@ const suStreet=(()=>{
       for(const s of [-1,1])stone(g,0xc4532d,s*.082,0,-.49,.115).scale.set(.73,.29,1.34);
     }
   }
-  return {wheel,silk,atelier,inn,temple,boat,koi};
+  function rickshaw(root){
+    const p=group(root,-.69,.054,0);
+    const {rod,plate}=suCraft;
+    const steel=0x323535,lacquer=0x842924,leather=0xb6472f,
+      brass=0xd69e48,ash=0xb57b46,canvas=0x213f3c;
+    // Large spoked wheels with a separate brass rim and curved mudguard.
+    round(p,steel,0,.81,0,.074,2.13).rotation.x=Math.PI/2;
+    for(const s of [-1,1]){
+      const axle=group(p,0,.81,s*.946);
+      for(const [r,t,c] of [[.762,.053,steel],[.704,.022,brass]])
+        mesh(axle,new THREE.TorusGeometry(r,t,6,36),c,0,0,0);
+      for(let j=0;j<12;j++)box(axle,ash,0,0,0,.026,1.43,.026).rotation.z=j*Math.PI/12;
+      round(axle,brass,0,0,0,.117,.239,.103,12).rotation.x=Math.PI/2;
+      for(let j=0;j<12;j++){
+        const a=.5+j*.18;
+        box(axle,lacquer,.863*Math.cos(a),.863*Math.sin(a),0,.05,.17,.184).rotation.z=a;
+      }
+      const z=s*.688;
+      rod(p,steel,[-.65,.85,z],[.86,.64,z],.068);
+      rod(p,ash,[.78,.64,z],[2.67,.88,z],.048);
+      rod(p,steel,[2.65,.88,z],[3.07,.931,z],.064);
+      rod(p,brass,[2.56,.866,z],[2.68,.884,z],.059);
+      rod(p,steel,[.96,.663,z],[1.23,.035,z],.038);
+      box(p,steel,1.23,.027,z,.24,.055,.116);
+      box(p,lacquer,-.137,1.17,z,.99,.624,.093);
+      box(p,brass,-.137,1.49,z,1.02,.054,.106);
+      for(let j=0;j<3;j++)round(p,brass,-.41+j*.271,1.27,z+s*.05,.037,.031).rotation.x=Math.PI/2;
+      for(const x of [-.86,-.48,.06,.65])
+        rod(p,ash,[-.46,1.49,z],[x,2.44-.36*x*x,z],.029);
+      round(p,brass,-.46,1.51,z+s*.06,.102,.069).rotation.x=Math.PI/2;
+    }
+    box(p,lacquer,-.15,.887,0,1.11,.26,1.39);
+    box(p,leather,-.12,1.092,0,.986,.208,1.31);
+    box(p,lacquer,-.67,1.43,0,.129,1.047,1.39).rotation.z=.15;
+    for(let j=-3;j<=3;j++)box(p,leather,-.55,1.53,j*.178,.174,.777,.164).rotation.z=.15;
+    for(let j=0;j<5;j++)box(p,ash,.482+.117*j,.697,0,.106,.066,1.31);
+    const at=(t,s)=>[-.91+1.67*t,2.25+.278*Math.sin(Math.PI*t),s*.816];
+    for(let j=0;j<12;j++){
+      const a=j/12,b=(j+1)/12;
+      plate(p,j%3?canvas:0x2d514a,[at(a,-1),at(a,1),at(b,1),at(b,-1)]);
+      for(const s of [-1,1])rod(p,brass,at(a,s),at(b,s),.021);
+      if(j%3===0)rod(p,canvas,at(a,-1),at(a,1),.033);
+    }
+    box(p,canvas,-.823,2.004,0,.072,.564,1.536).rotation.z=.28;
+    box(p,canvas,.76,2.164,0,.05,.19,1.636);
+    box(p,brass,.76,2.073,0,.061,.033,1.642);
+  }
+  return {rickshaw,wheel,silk,atelier,inn,temple,boat,koi};
 })();
