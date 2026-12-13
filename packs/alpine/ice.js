@@ -15,6 +15,7 @@ function winterBank(i,plan,ground){
   const X=width*(i.q+i.r/2),Z=6*i.r;
   const smooth=THREE.MathUtils.smoothstep;
   const snow=new THREE.Color(0xd9e4ed),ice=new THREE.Color(0x8dbcca),deep=new THREE.Color(0x295a71);
+
   function sample(x,z,index){
     let total=0,sum=0;
     for(const point of samples){
@@ -28,6 +29,7 @@ function winterBank(i,plan,ground){
     const f=sample(x,z,2);
     return .68*smooth(f,.002,.21)+.32*f;
   }
+
   function shade(x,z,d,color,y){
     const t=strength(x,z),u=X+x,v=Z+z;
     const noise=.087*Math.sin(u*3+v)+.068*Math.sin(4*v-u)+.038*Math.cos(8*u-3*v);
