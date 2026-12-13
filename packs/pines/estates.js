@@ -1,5 +1,5 @@
-const railVehicles=new Set(['engine','passengerCoach']);
-const roadVehicles=new Set(['carriage','coveredWagon','cultureBus','rickshaw']);
+const railVehicles=new Set(['cityTram','engine','passengerCoach','snowDiesel','blueCoach','freightVan']);
+const roadVehicles=new Set(['blackCab','reindeerSleigh','frostCar','frostBus','carriage','coveredWagon','cultureBus','rickshaw']);
 // Axial offsets are relative to the anchor picked by the user.
 const footprints={
   office:[[0,0]],
@@ -27,6 +27,8 @@ function placementError(data){
     for(const [index,c] of cells.entries()){
       const k=hexKey(c), base=land.get(k);
       if(!base)return '占地不完整，请先铺满地块';
+      if(footprints[i.type]&&relief.height(network.bases.get(k))!==relief.height(network.bases.get(hexKey(i))))return '请将建筑占地调整到相同海拔';
+      if(footprints[i.type]&&!railVehicles.has(i.type)&&alpineTerrain.levels[base]&&!alpineTerrain.landmarks.has(i.type))return '山坡可放植被和独立物件，建筑请放在高原或平地';
       const tower=i.type==='lighthouse';
       // Small free-position props may sit on the banks of narrow streams.
       const water=waters.includes(base)||(!!footprints[i.type]&&streams.includes(base));
@@ -34,11 +36,15 @@ function placementError(data){
       const coastal=['pier','reef','wreck','dinghy','seaArch','coral','schooner'].includes(i.type);
       if(coastal&&base!=='sea')return '请放在海水地块上';
       const lakeBuilding=['lotusPavilion','lakeShrine','fisherPier'].includes(i.type);
-      const floating=['wupeng','suKoi','rowboat','swans','lilies','reedBed'].includes(i.type);
+      const floating=['barge','tug','wupeng','suKoi','rowboat','swans','lilies','reedBed'].includes(i.type);
       if(lakeBuilding&&!landmarkWater.includes(base))return '请在湖泊、海水或纯水面上铺满建筑占地';
       if(floating&&!landmarkWater.includes(base)&&base!=='wide')return '水面装饰需要湖泊、海水、纯水面或宽河道';
-      const naval=lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(['moonBridge','towerBridge'].includes(i.type)&&index===1);
-      const route=network.routes.get(k);
+      const millWheel=i.type==='pfSawmill'&&index===0;
+      if(millWheel&&(!network.hydro.has(k)||network.hydro.get(k).ports.length!==2))return '请将水轮放在直河或弯河上，岸边留出三格平地';
+      const dock=i.type==='thamesDock'&&index===2;
+      if(dock&&!landmarkWater.includes(base))return '码头前端需要湖泊、海水或纯水面';
+      const naval=millWheel||dock||lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(['moonBridge','towerBridge'].includes(i.type)&&index===1);
+      const route=routeFor(network,{...i,q:c.q,r:c.r});
       const vehicle=railVehicles.has(i.type)||roadVehicles.has(i.type);
       if(i.type==='steamer'&&streams.includes(base))return '窄船需要较宽的水面';
       if(naval&&!water)return i.type==='steamer'?'窄船需要水面':'桥梁中间格需要水面';
@@ -52,13 +58,15 @@ function placementError(data){
             return '车头和车厢需要陆地直轨或弯轨';
           if(!train&&(route.i.surface==='rail'||route.i.shape==='circle'))
             return '车辆不能放在专用铁路或环岛中心';
+        }else if(i.type==='reindeerSleigh'){
+          if(!Object.hasOwn(frost.colors,base))return '雪橇需要雪地或道路';
         }else if(i.type==='rickshaw'){
           if(!['square','suPaving'].includes(base))return '黄包车需要道路、石铺广场或青砖院';
         }else if(i.type==='coveredWagon'){
-          if(!['suPaving','suMoss','suAutumn','grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
-        }else if(train||base!=='square')return train?'请先铺设铁轨':'请先铺设道路或石铺广场';
-      }else if(!naval && i.type!=='office' && !(i.type==='elderOak'&&['wheat','vegetables','plough'].includes(base))
-        && !['suPaving','suMoss','suAutumn','grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){
+          if(!['drift','thaw','permafrost','frozenSquare','suPaving','suMoss','suAutumn','grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
+        }else if(train||!['square','frozenSquare'].includes(base))return train?'请先铺设铁轨':'请先铺设道路或石铺广场';
+      }else if(!naval && !pastoralPack.woods[base] && !(alpineTerrain.landmarks.has(i.type)&&alpineTerrain.levels[base]) && i.type!=='office' && !(i.type==='elderOak'&&['wheat','vegetables','plough'].includes(base))
+        && !['upland','tableland','headland','alpGrass','drift','thaw','permafrost','frozenSquare','suPaving','suMoss','suAutumn','grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){
         return '地标和建筑需要草地、高地、沙滩、花甸或广场';
       }
       taken.add(k);
@@ -81,6 +89,10 @@ function wing(parent,x,z,w,h,d,color,top){
     for(let n=0;n<count;n++){
       const dx=(n-(count-1)/2)*1.24;
       const door=side===1&&Math.abs(dx)<.1;
+      if(!door){
+        box(face,cream,dx,h*.53-.66,.119,1.05,.087,.28);
+        for(const sign of [-1,1])box(face,teal,dx+sign*.504,h*.53,.068,.14,1.21,.096);
+      }
       box(face,wood,dx,door?.93:h*.53,.04,.86,door?1.86:1.26,.14);
       box(face,door?red:glass,dx,door?.84:h*.53,.13,.69,door?1.68:1.08,.06);
       if(door){

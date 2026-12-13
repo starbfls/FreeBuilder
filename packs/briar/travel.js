@@ -53,6 +53,9 @@ const briarTravel=(()=>{
         round(p,black,x+step*1.6,.084,z,.106,.157,.082);
       }
     }
+    const body=p,neck=group(body,.55,1.28,0);
+    neck.userData.motion='horseHead';
+    p=group(neck,-.55,-1.28,0);
     limb(p,coat,[.55,1.28,0],[.96,2.05,0],.37,.196);
     limb(p,black,[.31,1.53,0],[.88,2.24,0],.14,.095);
     stone(p,coat,1.06,2.04,0,.285);
@@ -65,8 +68,10 @@ const briarTravel=(()=>{
       limb(p,oak,[1.39,1.79,s*.166],[.22,1.92,s*.29],.023);
       stone(p,brass,1.34,1.839,s*.19,.057);
     }
-    limb(p,black,[-.76,1.46,0],[-1.09,1.08,0],.099,.158);
-    limb(p,black,[-1.09,1.08,0],[-1.21,.39,0],.15,.084);
+    p=body;
+    const tail=group(p,-.76,1.46,0);tail.userData.motion='tail';
+    limb(tail,black,[0,0,0],[-.33,-.38,0],.099,.158);
+    limb(tail,black,[-.33,-.38,0],[-.45,-1.07,0],.15,.084);
     box(p,oak,0,1.28,0,.146,.78,.785);
   }
   function wagon(p){

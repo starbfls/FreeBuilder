@@ -4,6 +4,7 @@ const waterTools=['river','wide','canal','lake','sea','openWater'];
 const isWater=type=>waterTools.includes(type)||type==='bend';
 const waterRadius={river:1.02,bend:1.02,wide:1.85,canal:1.45};
 const bankTypes={
+  birches:'drift',winterFir:'drift',rowanWood:'thaw',deadGrove:'thaw',
   bananaGrove:"suMoss",osmanthusGrove:"suMoss",suBamboo:"suMoss",goldGrove:"suAutumn",mapleGrove:"suAutumn",silkGrove:"suAutumn",
   forest:'grass',meadow:'grass',park:'grass',heath:'moor',oakwood:'moor',deadwood:'moor',
   wheat:'moor',vegetables:'moor',plough:'moor',shells:'sand',palms:'sand',jungle:'turf'
@@ -32,11 +33,12 @@ function layWater(pos,data,brush){
   const base=old&&!isWater(old.type)?old:groundAt(old||{...pos,type:brush},network.bases);
   const ground={type:base.type,rot:base.rot,variant:base.variant};
   const item={...tile(pos.q,pos.r,brush),ground};
+  if(old&&relief.level(old))item.altitude=relief.level(old);
   if(index<0)next.push(item);
   else next[index]=item;
   return next;
 }
-function waterGraph(bases,routes){
+function waterGraph(bases,routes,outlets){
   const graph=new Map(),edges=[];
   for(const [key,i] of bases){
     if(waterRadius[i.type])graph.set(key,{ports:[],radii:[]});
@@ -57,6 +59,10 @@ function waterGraph(bases,routes){
     const a=graph.get(key),b=graph.get(other);
     if(a.ports.some(n=>b.ports.some(m=>neighbour(bases.get(key),n)===neighbour(bases.get(other),m))))continue;
     a.ports.push(d);b.ports.push(d+3);
+  }
+  for(const {target,port} of outlets.values()){
+    const link=graph.get(target);
+    if(link)link.ports.push(port);
   }
   // A shoreline touching two neighbouring arms gets the straighter inlet.
   const mouths=[];
@@ -91,23 +97,32 @@ function waterGraph(bases,routes){
         ports.push([d,mod6(d+1),mod6(d+2)].find(n=>!protectedDirs.includes(n)&&!protectedDirs.includes(mod6(n+3)))??d);
       }
       const other=old.find(d=>d!==ports[0]);
-      const end=!i.ground&&old.includes(ports[0])?other:mod6(ports[0]+3);
+      const end=!outlets.has(key+':'+ports[0])&&!i.ground&&old.includes(ports[0])?other:mod6(ports[0]+3);
       ports.push(end);
     }
     ports.sort((a,b)=>a-b);
     link.radii=ports.map(d=>(waterRadius[i.type]+(waterRadius[connected(d)?.type]||waterRadius[i.type]))/2);
   }
   // Follow each two-ended chain in a consistent direction.
+  const sources=new Set([...outlets.values()].map(o=>o.target));
+  const descending=new Map();
   for(const [key,link] of graph){
+    if(link.ports.length!==2)continue;
+    const i=bases.get(key);
+    const heights=link.ports.map(d=>bases.get(neighbour(i,d))).map(t=>relief.height(t&&isWater(t.type)?t:i));
+    if(heights[0]!==heights[1])descending.set(key,Math.sign(heights[0]-heights[1]));
+  }
+  for(const key of descending.keys())sources.add(key);
+  for(const [key,link] of [...graph].sort(([a],[b])=>Number(sources.has(b))-Number(sources.has(a)))){
     if(link.sign||link.ports.length!==2)continue;
-    link.sign=1;
+    link.sign=descending.get(key)??(outlets.has(key+':'+link.ports[1])?-1:1);
     const queue=[key];
     for(let k=0;k<queue.length;k++){
       const from=graph.get(queue[k]);
       from.ports.forEach((d,n)=>{
         const id=neighbour(bases.get(queue[k]),d),to=graph.get(id);
         if(!to||to.sign||to.ports.length!==2)return;
-        to.sign=from.sign*(to.ports[n]===mod6(d+3)?-1:1);
+        to.sign=descending.get(id)??from.sign*(to.ports[n]===mod6(d+3)?-1:1);
         queue.push(id);
       });
     }
@@ -138,7 +153,7 @@ function waterPreview(positions){
     const road=plan.routes.get(key);
     if(road?.bridge)copy.add(routeModel(road).clone());
     copy.traverse(m=>{if(m.isMesh){m.material=ghost(m.material);m.castShadow=false}});
-    copy.position.copy(loop.position);copy.position.y=.2;
+    copy.position.copy(loop.position);copy.position.y=.2+relief.height(i);
     preview.add(copy);
   }
   $('hint').textContent=error||(catalog[tool]+' · '+positions.size+' 格 · '+(drag?'松开确认':'点击或拖动铺设'));
@@ -150,7 +165,7 @@ function animateFlow({glints,lines,sign=1},phase){
     const line=lines[j%lines.length],t=(1+phase*sign+j*.618)%1;
     const f=t*24,k=Math.floor(f),a=line[k],b=line[k+1];
     const angle=Math.atan2(b.z-a.z,b.x-a.x);
-    const offset=Math.sin(j*71.36)*a.w*.62;
+    const offset=Math.sin(j*71.36)*a.w*(glints.userData.icy?.32:.62);
     m.position.set(a.x+(b.x-a.x)*(f-k)-Math.sin(angle)*offset,.058,a.z+(b.z-a.z)*(f-k)+Math.cos(angle)*offset);
     m.rotation.y=-angle;
     m.scale.set((.14+.073*Math.sin(j))*Math.sin(t*Math.PI),1,.018);

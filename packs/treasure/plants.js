@@ -14,9 +14,9 @@ const islandNature=(()=>{
       leaf.rotation.z=n<7?-.32+rng()*.35:.27+rng()*.5;
       const length=1.65+rng()*.82;
       const pts=[],faces=[];
-      for(let j=0;j<=8;j++){
-        const t=j/8,x=length*t,y=2.9*t-3.1*t*t;
-        const w=Math.sin(Math.PI*t)*.38;
+      for(let j=0;j<=14;j++){
+        const t=j/14,x=length*t,y=2.9*t-3.1*t*t;
+        const w=Math.sin(Math.PI*t)*.41*(j%2?.68:1);
         pts.push(x,y,0,x-.1,y-w*.47,w,x-.1,y-w*.47,-w);
         if(j){
           const k=j*3;

@@ -43,9 +43,17 @@ const briarVillage=(()=>{
       }
     }
   }
-  function cottage(p,kind){
+  function cottage(p,kind,rng=randomSource(9)){
     const manor=kind==='manor',smith=kind==='smithy',h=manor?4.63:2.24;
-    const wall=manor?0x776b66:smith?rock:cream,roof=manor?0x292a37:smith?0x734731:straw;
+    const wall=manor?0x776b66:smith?rock:[cream,0xe5cfac,0xbda381,0xdac69a][Math.floor(rng()*4)];
+    const roof=manor?0x292a37:smith?0x734731:[straw,0xb48548,0xb39763,0x936b39][Math.floor(rng()*4)];
+    if(kind==='farm'){
+      const side=rng()<.5?-1:1;
+      p.scale.set(.87+rng()*.19,.87+rng()*.21,.92+rng()*.12);
+      if(rng()<.67)flowerBox(p,side*1.19,.76,1.24,.92);
+      if(rng()<.52)box(p,oak,0,2.12,1.45,1.84,.151,1.03).rotation.x=.29;
+      else for(let j=0;j<3;j++)stone(p,rock,0,.056,1.43+j*.55,.451).scale.set(1.34,.16,.71);
+    }
     box(p,wall,0,h/2,-.43,4.04,h,2.87);
     for(const s of [-1,1]){
       const slope=group(p,0,h+.66,-.43+s*.8);
@@ -88,7 +96,7 @@ const briarVillage=(()=>{
     round(p,0x59402f,0,5.42,0,1.61,1.83,.08,12);
     briarStone.arch(p,0,.04,1.66,1.03,1.81,oak);
     round(p,oak,0,3.94,1.54,.18,1.67).rotation.x=Math.PI/2;
-    const rotor=group(p,0,3.94,2.21);rotor.rotation.z=.67;
+    const rotor=group(p,0,3.94,2.21);rotor.rotation.z=.67;rotor.userData.motion='mill';
     for(let n=0;n<4;n++){
       const wing=group(rotor);wing.rotation.z=n*Math.PI/2;
       box(wing,oak,0,1.63,0,.117,3.37,.13);

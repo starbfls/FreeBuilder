@@ -138,13 +138,16 @@ const londonTransport=(()=>{
       round(horse,oak,s*.49,.48,a*.187,.067,.88,.122).rotation.z=-s*.12;
       box(horse,iron,s*.54,.075,a*.187,.19,.144,.158);
     }
-    round(horse,oak,.56,1.43,0,.274,.99,.19).rotation.z=-.42;
-    stone(horse,oak,.94,1.83,0,.31).scale.set(1.42,.84,.68);
+    const neck=group(horse,.48,1.29,0);neck.userData.motion='horseHead';
+    const face=group(neck,-.48,-1.29,0);
+    round(face,oak,.56,1.43,0,.274,.99,.19).rotation.z=-.42;
+    stone(face,oak,.94,1.83,0,.31).scale.set(1.42,.84,.68);
     for(const s of [-1,1]){
-      round(horse,oak,.74,2.09,s*.116,.073,.22,0);
-      stone(horse,iron,.99,1.92,s*.195,.046);
+      round(face,oak,.74,2.09,s*.116,.073,.22,0);
+      stone(face,iron,.99,1.92,s*.195,.046);
     }
-    round(horse,iron,-.81,.85,0,.092,.82,.055).rotation.z=-.34;
+    const tail=group(horse,-.68,1.24,0);tail.userData.motion='tail';
+    round(tail,iron,-.13,-.39,0,.092,.82,.055).rotation.z=-.34;
     box(horse,iron,0,1.22,0,.126,.583,.741);
   }
   function cultureBus(root){

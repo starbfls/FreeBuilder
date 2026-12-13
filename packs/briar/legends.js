@@ -113,6 +113,7 @@ const briarLegends=(()=>{
     for(const [x,z,base] of flock){
       const size=base*(.94+rng()*.12),a=(rng()-.5)*.78;
       const g=group(p,x,0,z);g.scale.setScalar(size);g.rotation.y=a;
+      g.userData.motion='swan';
       const white=base<.7?0xd4cdc0:0xfff9e9;
       stone(g,white,0,.24,0,.39).scale.set(1.56,.66,.83);
       for(const s of [-1,1])stone(g,0xe6e5da,-.14,.36,s*.19,.28).scale.set(1.43,.68,.46);

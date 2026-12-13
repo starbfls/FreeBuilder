@@ -59,7 +59,11 @@ function clockFace(p,y,z,r){
     box(p,ink,r*.67*Math.sin(a),y+r*.67*Math.cos(a),z+.138,.025,.066,.015).rotation.z=-a;
   }
   for(const a of [-1,.88]){
-    box(p,ink,-Math.sin(a)*r*.26,y+Math.cos(a)*r*.26,z+.16,.038,r*.59,.033).rotation.z=a;
+    const hand=group(p,0,y,z+.16);
+    hand.rotation.z=a;
+    hand.userData.motion=a<0?'hour':'minute';
+    const length=r*(a<0?.46:.67);
+    box(hand,ink,0,length*.45,0,.038,length,.033);
   }
 }
 
@@ -148,6 +152,28 @@ function chapel(p){
   hedge(p,1.99,.24,1.95,Math.PI/2,.38);
   lantern(b,.49,1.41,.954);
   steps(b,1.24,1.13);
+  // Tracery, roof finials and leaded glass.
+  for(const s of [-1,1]){
+    for(const z of [-.61,.61]){
+      round(b,stonework,s*.607,3.713,z,.109,.526,.102,8);
+      round(b,copper,s*.607,4.118,z,.141,.348,.009,6);
+      stone(b,brass,s*.607,4.312,z,.043);
+    }
+    const rear=group(p,0,0,s*.947);if(s<0)rear.rotation.y=Math.PI;
+    for(const x of [-.19,.54,1.27]){
+      if(s<0)arch(rear,x,.482,0,.443,1.364,ink);
+      for(let j=0;j<4;j++){
+        box(rear,j%2?0x4e8492:0xb25741,x,.774+j*.218,.172,.181,.181,.022).rotation.z=Math.PI/4;
+        box(rear,brass,x,.887+j*.218,.204,.31,.024,.021);
+      }
+      round(rear,brass,x,1.568,.201,.137,.037,.137,10).rotation.x=Math.PI/2;
+    }
+  }
+  for(const x of [-.433,.229,.925,1.614]){
+    box(p,0xcdb893,x,.48,1.117,.207,.96,.477);
+    box(p,stonework,x,1.021,1.142,.236,.191,.521).rotation.x=.32;
+  }
+  box(p,copper,.26,3.205,0,3.11,.106,.129);
 }
 
 function pub(p){
@@ -183,6 +209,16 @@ function pub(p){
     box(p,brass,s*1.03,.236,1.43,.88,.047,.03);
     masonry(p,s*1.53,1.205,1.89,1.12,.115);
   }
+  for(const s of [-1,1]){
+    for(let n=0;n<4;n++)box(p,brass,s*(.725+n*.233),.216,1.454,.161,.161,.027).rotation.z=Math.PI/4;
+    box(p,ink,s*1.578,2.426,1.298,.062,1.234,.09);
+    round(p,brass,s*1.578,2.971,1.298,.062,.1);
+    const rear=group(p,s*1.007,2.366,-1.211);rear.rotation.y=Math.PI;
+    windowAt(rear,0,0,0,.61,.931);
+    for(const z of [-.677,.534])box(p,ink,s*1.633,2.979,z,.059,.139,.159);
+  }
+  for(const x of [-1.22,-.62,0,.62,1.22])box(p,stonework,x,3.012,1.284,.124,.216,.193);
+  box(p,ink,0,4.117,0,.958,.093,.814);
   steps(p,1.92,.93);
   for(const x of [-1.34,-.88]){
     round(p,0x925833,x,.267,1.89,.224,.534);
@@ -196,7 +232,7 @@ function pub(p){
 }
 
 function florist(p){
-  box(p,0xd3af7e,0,.96,0,2.84,1.92,1.94);
+  box(p,0x93aa90,0,.96,0,2.84,1.92,1.94);
   hip(p,0,1.92,0,3.12,2.25,.84,copper);
   box(p,pine,0,.89,1,2.94,1.78,.17);
   sideWindows(p,1.42,1.02,[-.44,.44]);
@@ -238,6 +274,18 @@ function florist(p){
     windowAt(p,x,2.29,.89,.34,.25,stonework);
     hip(p,x,2.51,.79,.64,.59,.19,pine);
   }
+  for(const s of [-1,1]){
+    box(p,brass,s*1.37,1.467,1.868,.184,.073,.147);
+    lantern(p,s*1.346,1.263,1.975);
+    const back=group(p,s*.76,.987,-.978);back.rotation.y=Math.PI;
+    windowAt(back,0,0,0,.74,.96,pine,0x709a95);
+    for(let j=0;j<8;j++){
+      const z=j*.213-.747;
+      stone(p,0x346342,s*1.535,1.57+.081*Math.sin(j),z,.149);
+      stone(p,j%2?0xd05854:0xffffff,s*1.626,1.62,z,.069);
+    }
+  }
+  for(let n=-6;n<=6;n++)round(p,n%2?0xf9dcaf:0xcb7153,n*.235,1.346,1.962,.116,.047,.116,12).rotation.x=Math.PI/2;
   steps(p,1.68,.79);
 }
 

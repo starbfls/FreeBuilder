@@ -3,7 +3,7 @@ const islandModels=(()=>{
   function flag(p){
     round(p,dark,0,1.98,0,.087,4,.059);
     stone(p,brass,0,4,0,.12);
-    const cloth=group(p,0,3.2,0);
+    const cloth=group(p,0,3.2,0);cloth.userData.motion='flag';
     box(cloth,0x263034,.91,0,0,1.82,1.19,.065);
     for(const s of [-1,1]){
       const face=group(cloth,.91,0,s*.044);

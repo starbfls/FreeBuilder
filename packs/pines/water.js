@@ -172,14 +172,14 @@ function canalBanks(p,ports){
   }
 }
 
-function waterGrid(vectors,sample){
+function waterGrid(vectors,sample,N=26){
   const vertices=[],colors=[],faces=[];
   function vertex(x,z){
     const [y,tone]=sample(x,z);
     vertices.push(x,y,z);
     colors.push(...tone.toArray());
   }
-  const N=26;
+
   for(const [u,v] of vectors){
     let prev;
     for(let j=0;j<=N;j++){

@@ -85,6 +85,13 @@ function lodge(shore,x,z){
   for(const s of [-1,1])box(p,trim,s*.414,.42,.36,.065,.84,.072);
   lantern(p,.35,.577,.566);
   box(p,brick,.28,1.21,0,.14,.45,.15);
+  box(p,trim,.28,1.453,0,.194,.053,.204);
+  for(const s of [-1,1]){
+    const side=group(p,s*.468,.468,0);side.rotation.y=s*Math.PI/2;
+    box(side,trim,0,0,0,.367,.427,.051);
+    box(side,marine,0,0,.029,.279,.353,.034);
+    box(side,trim,0,0,.057,.032,.376,.032);
+  }
 }
 // The same section is used by straight streets, bends and the bridge abutments.
 const avenueHalf=1.55;
@@ -170,6 +177,32 @@ function build(landmark,shore,scale=0){
   if(scale)bridgeRoad(landmark,scale);
   for(const s of [-1,1]){
     tower(landmark,s*1.97);
+    const terrace=group(landmark,s*1.97,0,0);
+    for(const side of [-1,1]){
+      const front=group(terrace,0,0,side*.743);
+      if(side<0)front.rotation.y=Math.PI;
+      for(const x of [-.279,0,.279]){
+        box(front,trim,x,2.966,0,.205,.048,.077);
+        box(front,trim,x,2.746,.012,.023,.331,.033);
+        box(front,trim,x,3.536,.012,.026,.316,.044);
+        box(front,trim,x,3.636,.006,.173,.027,.059);
+      }
+      for(const x of [-.492,.492]){
+        box(front,trim,x,3.039,.028,.071,1.379,.072);
+        beam(terrace,gold,[x*1.219,3.951,side*.609],[x*.414,4.834,side*.204],.023);
+      }
+      box(front,copper,0,4.039,-.126,.428,.351,.193);
+      box(front,marine,0,4.049,-.003,.264,.216,.041);
+      round(front,copper,0,4.369,-.106,.379,.362,.014,4).rotation.y=Math.PI/4;
+      for(const dx of [-.083,0,.083])box(front,trim,dx,4.046,.029,.022,.211,.024);
+      round(front,gold,0,4.571,-.116,.032,.136);
+    }
+    for(let n=0;n<11;n++){
+      const x=-1.42+n*.284;
+      box(landmark,marine,x,3.371,s*.396,.044,.405,.064);
+      for(const y of [3.19,3.55])stone(landmark,gold,x,y,s*.463,.033);
+    }
+    box(landmark,marine,0,3.652,s*.36,2.987,.076,.25);
     if(!scale){
       box(shore,stoneGrey,s*4.62,.42,0,.94,.84,3.27);
       box(shore,trim,s*4.62,.84,0,1,.08,3.26);

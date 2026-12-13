@@ -1,25 +1,6 @@
 const briarStone=(()=>{
   const ash=0xac9f87,pale=0xd4c4a3,shadow=0x665f59,slate=0x35485a,red=0x882c37;
-  // Collapse static masonry, trim and vegetation into a single draw call.
-  function batch(p){
-    p.updateMatrixWorld(true);
-    const xyz=[],rgb=[],v=new THREE.Vector3();
-    p.traverse(m=>{
-      if(!m.isMesh)return;
-      const {index,attributes}=m.geometry,c=m.material.color;
-      for(let n=0;n<(index||attributes.position).count;n++){
-        v.fromBufferAttribute(attributes.position,index?index.getX(n):n).applyMatrix4(m.matrixWorld);
-        xyz.push(v.x,v.y,v.z);rgb.push(c.r,c.g,c.b);
-      }
-    });
-    p.clear();
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
-    geo.computeVertexNormals();
-    const m=new THREE.Mesh(geo,bankMaterial);
-    m.castShadow=m.receiveShadow=true;p.add(m);
-  }
+  const batch=batchScenery;
   function arch(p,x,y,z,w,h,color,depth=.07){
     const s=new THREE.Shape(),a=w/2;
     s.moveTo(-a,0);s.lineTo(-a,h*.63);
@@ -35,6 +16,8 @@ const briarStone=(()=>{
   }
   function banner(p,x,y,z){
     box(p,0x604330,x,y+.82,z,1.42,.09,.09);
+    p=group(p,x,y+.82,z);p.userData.motion='banner';
+    x=0;y=-.82;z=0;
     box(p,red,x,y,z,1.08,1.68,.065);
     round(p,red,x,y-.83,z,.02,.69,.74,4).scale.z=.08;
     box(p,0xe9b654,x,y,z+.06,.57,.09,.05);
@@ -53,7 +36,8 @@ const briarStone=(()=>{
     if(cap){
       for(let n=0;n<4;n++)round(t,n%2?slate:0x435c70,0,h+.39+n*.53,0,(r+.19)*(1-n/4),.63,(r+.15)*(.75-n/4),12);
       round(t,0x624638,0,h+2.55,0,.044,1.15);
-      box(t,red,.41,h+2.87,0,.83,.4,.052);
+      const flag=group(t,0,h+2.87,0);flag.userData.motion='flag';
+      box(flag,red,.41,0,0,.83,.4,.052);
     }
   }
   function wall(p,a,b,h){

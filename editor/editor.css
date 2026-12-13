@@ -33,13 +33,11 @@ button{padding:8px 6px;font-size:12px}nav{gap:2px}
 #packs button,#district button{font-size:12px;padding:8px 4px;flex:auto}
 #packs{flex-wrap:wrap;position:sticky;top:0;background:#faf9ef;z-index:2}
 #district button{color:#844928;background:#f6ebd5}
-#list [hidden]{display:none}
+#district[hidden],#list[hidden],#list [hidden]{display:none}
 @media(max-width:800px){#hint{white-space:normal;width:max-content;max-width:94%}#packs,#district{padding:1px}#packs button,#district button{padding:4px}}
 
 
-#bridges{width:100%;margin:12px 0 0;padding:7px}
 #packs button{white-space:nowrap;padding:8px 2px}
-#packs [data-pack=routes]{order:4}
 #list [aria-pressed=true]{box-shadow:inset 0 0 0 1px #254a41}
 @media(max-width:450px){footer{gap:3px}footer button{padding:7px 4px}}
 #list [data-group=routes]{position:relative}
@@ -47,7 +45,9 @@ button{padding:8px 6px;font-size:12px}nav{gap:2px}
 #sync{position:absolute;top:8px;left:12px;color:#376550;font-size:12px;pointer-events:none;background:#fff9edeb;padding:4px 8px;border-radius:8px}
 #sync:empty{display:none}
 #sync.warn{color:#90351a;font-weight:bold}
-#district button.active,#bridges.active{background:#315c51;color:white}
+#district button.active{background:#315c51;color:white}
 
 #packs,#district{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 #district{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+footer{flex-wrap:wrap}

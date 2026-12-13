@@ -5,7 +5,7 @@ const suStreet=(()=>{
       for(const s of [-1,1])rod(p,wood,[s*.83,0,z],[0,1.31,z],.081);
       box(p,wood,0,.09,z,1.96,.14,.16);
     }
-    const rotor=group(p,0,1.26,0);
+    const rotor=group(p,0,1.26,0);rotor.userData.motion='reel';
     for(let i=0;i<12;i++){
       const g=group(rotor);g.rotation.z=i*Math.PI/6;
       box(g,cedar,0,.52,0,.078,1,.084);
@@ -25,7 +25,9 @@ const suStreet=(()=>{
     for(const s of [-1,1])for(const k of [-1,1])rod(p,cedar,[s*1.52,0,k*.46],[s*1.52,2,0],.059);
     box(p,wood,0,1.91,0,3.54,.12,.12);
     [0x476483,0x88aa96,0xe89c70].forEach((c,j)=>{
-      for(let i=0;i<8;i++)box(p,c,(j-1)*.92+(i-3.5)*.099,1.19,.075+Math.sin(i)*.041,.111,1.52,.087);
+      const cloth=group(p,(j-1)*.92,1.95,0);
+      cloth.userData.motion='silk';
+      for(let i=0;i<8;i++)box(cloth,c,(i-3.5)*.099,-.76,.075+Math.sin(i)*.041,.111,1.52,.087);
     });
   }
   function atelier(p){
@@ -67,7 +69,7 @@ const suStreet=(()=>{
   function koi(p,rng){
     for(let i=0;i<4;i++){
       const g=group(p,i*.62-.96,.09,rng()*.92-.45);
-      g.rotation.y=.27+rng()*.61;
+      g.rotation.y=.27+rng()*.61;g.userData.motion='fish';
       g.scale.setScalar(.71+rng()*.55);
       stone(g,i%2?chalk:amber,0,0,0,.21).scale.set(.72,.42,2.22);
       stone(g,0xe65328,0,.047,.13,.117).scale.y=.53;

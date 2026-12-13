@@ -15,6 +15,8 @@ for(const s of [-1,1]){
   outline.closePath();
   const triangle = new THREE.ExtrudeGeometry(outline,{depth:.09,bevelEnabled:false});
   mesh(house,triangle,cream,s*1.41,1.95,0).rotation.y=s*Math.PI/2;
+  for(let n=-2;n<=2;n++)box(house,wood,s*1.516,2.185,n*.105,.05,.31-Math.abs(n)*.062,.056);
+  box(house,wood,s*1.515,1.96,0,.07,.092,2.04);
   const roof=group(house,0,2.42,s*.62);
   roof.rotation.x=s*.69;
   box(roof,slate,0,0,0,3.55,.14,1.64);

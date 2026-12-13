@@ -1,10 +1,10 @@
 const routeModels=new Map();
-const roadTones={suPath:0x697843,stone:0xab987c,dirt:0xb78a58,cobble:0x857a70,asphalt:0x505054,board:0x775039,snow:0xd9e1df,rail:0x746e64,tram:0x56595a};
+const roadTones={suPath:0x697843,stone:0xab987c,dirt:0xb78a58,cobble:0x857a70,asphalt:0x505054,ledge:0x6a4832,board:0x775039,snow:0xd9e1df,rail:0x746e64,tram:0x56595a};
 const directionVector=d=>new THREE.Vector2(Math.cos(d*step),-Math.sin(d*step));
 const halfHex=width/2;
 function routeModel(plan){
   const {i,ports,widths,bridge,channel,transitions}=plan;
-  const key=JSON.stringify([i.surface,i.shape==='circle',ports,widths,bridge,channel,transitions,i.style]);
+  const key=JSON.stringify([i.surface,i.shape==='circle',ports,widths,bridge,channel,transitions,plan.rises,plan.lift,plan.style,plan.tunnel,plan.mouths,plan.ice,plan.ledge,!!plan.crossing,!!plan.isCrossing,i.style]);
   if(routeModels.has(key))return routeModels.get(key);
   const root=new THREE.Group(), kind=i.surface, railway=rails(kind);
   const tone=roadTones[kind], span=pavement[kind];
@@ -18,12 +18,18 @@ function routeModel(plan){
     const tight=b!=null&&[1,5].includes(mod6(b-a));
     const control=channel&&!bridge?.82:tight?.57:.34;
     const curve=new THREE.CubicBezierCurve(from,from.clone().multiplyScalar(control),to.clone().multiplyScalar(control),to);
+    if(plan.ledge){
+      const offset=new THREE.Vector2(plan.ledge.x,plan.ledge.z);
+      curve.v0.add(new THREE.Vector2(...plan.ledge.ends[0]));
+      curve.v3.add(new THREE.Vector2(...plan.ledge.ends[1]));
+      curve.v1.add(offset);curve.v2.add(offset);
+    }
     const length=curve.getLength(),n=Math.ceil(length/.24);
     function frame(t){
       const point=curve.getPointAt(t);
       const dir=curve.getTangentAt(t);
-      if(t===0)dir.copy(from).normalize().negate();
-      if(t===1)dir.copy(b==null?from:to).normalize().multiplyScalar(b==null?-1:1);
+      if(t===0)dir.copy(directionVector(a)).negate();
+      if(t===1)dir.copy(directionVector(b??a)).multiplyScalar(b==null?-1:1);
       const normal=new THREE.Vector2(-dir.y,dir.x);
       const edge=t<.5?a:b;
       const distance=Math.min(t,1-t)*length;
@@ -31,13 +37,19 @@ function routeModel(plan){
       let w=THREE.MathUtils.lerp(widths[edge]??span,span,ease);
       if(tight)w*=1-.49*Math.sin(Math.PI*t)**2;
       if(channel&&!bridge)w*=1-.57*Math.sin(Math.PI*t)**2;
-      const h=.045+(bridge?clearance*THREE.MathUtils.smoothstep(distance,0,1.47):0);
+      const rise=THREE.MathUtils.lerp(plan.rises?.[a]||0,plan.rises?.[b]||0,THREE.MathUtils.smoothstep(t,0,1));
+      // Raise the road flush with the rail heads, leaving the steel visible.
+      const slab=['stone','cobble','board','suPath'].includes(kind)?.055:0;
+      const crossing=plan.isCrossing?(.095-slab)*THREE.MathUtils.smoothstep(distance,0,1.56):
+        plan.crossing?.024*THREE.MathUtils.smoothstep(distance,0,1.22):0;
+      const timberLift=kind==='ledge'?.19*(transitions?.[edge]&&transitions[edge]!=='ledge'?ease:1):0;
+      const h=.045+timberLift+crossing+rise+(bridge?clearance*THREE.MathUtils.smoothstep(distance,0,1.47):0);
       return {point,dir,normal,w,h,edge,ease,at:(off,y)=>[point.x+normal.x*off,h+y,point.y+normal.y*off]};
     }
     if(!multi){
       const f=frame(.5);
       const axle=frame(.23).point.clone().lerp(frame(.77).point,.5);
-      root.userData.midpoint={axleX:axle.x,axleZ:axle.y,x:f.point.x,z:f.point.y,y:f.h,angle:-Math.atan2(f.dir.y,f.dir.x),width:f.w};
+      root.userData.midpoint={axleX:axle.x,axleZ:axle.y,x:f.point.x,z:f.point.y,y:f.h,grade:Math.atan2(frame(.51).h-frame(.49).h,length*.02),angle:-Math.atan2(f.dir.y,f.dir.x),width:f.w};
     }
     const frames=Array.from({length:n+1},(_,j)=>frame(j/n));
     paths.push(...frames.map(f=>[f.point.x,f.point.y,f.w]));
@@ -62,6 +74,23 @@ function routeModel(plan){
       }else mesh(root,g,c,0,0,0);
     }
     ribbon(tone,-1,1,0,0,true);
+    if(plan.rises&&kind!=='ledge'){
+      // Embankment follows both variable-width edges including bends.
+      for(const side of [-1,1]){
+        const coords=[],faces=[];
+        for(const [j,f] of frames.entries()){
+          const top=f.at(side*f.w,0);
+          const foot=f.at(side*(f.w+Math.min(.46,f.h*.21)),.002-f.h);
+          coords.push(...(side>0?[...top,...foot]:[...foot,...top]));
+          const n=j*2;
+          if(j)faces.push(n-2,n-1,n,n,n-1,n+1);
+        }
+        const g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.Float32BufferAttribute(coords,3));
+        g.setIndex(faces);g.computeVertexNormals();
+        mesh(root,g,railway?0x696560:0x817561,0,0,0);
+      }
+    }
     for(const s of [-1,1]){
       if(railway){
         const k=.58/span;
@@ -70,13 +99,13 @@ function routeModel(plan){
       }else if(kind==='asphalt'){
         for(const [offset,w,y,c] of londonBridge.avenueProfile.slice(1,4)){
           const d=s*Math.abs(offset);
-          ribbon(c,(d-w/2)/span,(d+w/2)/span,y-.045);
+          ribbon(c,(d-w/2)/span,(d+w/2)/span,plan.isCrossing?.003:y-.045);
         }
       }else if(['dirt','snow'].includes(kind)){
         ribbon(kind==='dirt'?0x996c49:0xbecbc8,s*.49-.058,s*.49+.058,.009);
       }
     }
-    const count=Math.ceil(length/(railway?.4:kind==='board'?.32:.43));
+    const count=Math.ceil(length/(railway?.4:['ledge','board'].includes(kind)?.32:.43));
     for(let j=0;j<count;j++){
       const t=(j+.5)/count,f=frame(t);
       if(multi&&t>.68)continue;
@@ -99,6 +128,44 @@ function routeModel(plan){
         for(let l=0;l<cols;l++){
           const color=kind==='board'?0xaf7a4d:kind==='stone'?[0xdbc69e,0xcab896,0xe3caa5][(j+l)%3]:[0xad9e8c,0xafa99d,0x998e81][(j+l)%3];
           box(row,color,0,.024,((l+.5)*2/cols-1)*f.w,length/count*.92,.062,f.w*1.86/cols);
+        }
+      }
+    }
+    if(kind==='ledge'){
+      const wood=0x775034;
+      for(let j=0;j<count;j++){
+        const f=frame((j+.5)/count);
+        const plank=group(root,...f.at(0,.026));
+        plank.rotation.y=-Math.atan2(f.dir.y,f.dir.x);
+        const dy=frame((j+1)/count).h-frame(j/count).h;
+        plank.rotation.order='YXZ';
+        plank.rotation.z=Math.atan2(dy,length/count);
+        box(plank,j%3?0xab7747:0xc39157,0,0,0,Math.hypot(length/count,dy)*.978,.097,2*f.w+.11);
+      }
+      for(const side of [-1,1]){
+        let last;
+        for(let j=0;j<=12;j++){
+          const f=frame(j/12),off=side*f.w;
+          const rail=f.at(off,.74),beam=f.at(off,-.12);
+          if(last){
+            link(root,wood,last.rail,rail,.064);
+            link(root,wood,last.beam,beam,.133);
+          }
+          if(j%2===0){
+            link(root,wood,beam,rail,.094);
+            const rise=f.h-.045;
+            if(rise>.29)link(root,wood,beam,f.at(off,-rise-.08),.135);
+            if(plan.ledge){
+              // Brace the outside rail back into solid rock, not out into the air.
+              const {x,z,drop}=plan.ledge;
+              if(side*(x*f.normal.x+z*f.normal.y)>0){
+                const foot=[beam[0]-.53*x,beam[1]-Math.min(1.34,drop),beam[2]-.53*z];
+                link(root,wood,beam,foot,.132);
+                link(root,wood,beam,f.at(-off,-.12),.137);
+              }
+            }else if(rise>.29)link(root,wood,beam,f.at(-off,-rise),.127);
+          }
+          last={beam,rail};
         }
       }
     }
@@ -156,6 +223,7 @@ function routeModel(plan){
       round(root,0x7d9956,0,.19,0,span*.61,.066,span*.61,16);
     }
   }else lane(...ports);
+  engineering.build(root,plan);
   root.userData.paths=paths;
   routeModels.set(key,root);
   return root;
@@ -168,10 +236,11 @@ function link(p,c,a,b,size){
 }
 // Cut a corridor only in the rendered copy. Removing the road restores the seeded plot.
 function clearCorridor(model,base,plan){
-  if(!['suAutumn','suMoss','suBamboo','osmanthusGrove','bananaGrove','goldGrove','mapleGrove','silkGrove','grass','meadow','moor','heath','oakwood','deadwood','forest','park','sand','shells','turf','palms','jungle'].includes(base.type))return;
+  if(!pastoralPack.woods[base.type]&&!Object.hasOwn(frost.colors,base.type)&&!['upland','tableland','headland','alpGrass','alpForest','suAutumn','suMoss','suBamboo','osmanthusGrove','bananaGrove','goldGrove','mapleGrove','silkGrove','grass','meadow','moor','heath','oakwood','deadwood','forest','park','sand','shells','turf','palms','jungle'].includes(base.type))return;
   const points=routeModel(plan).userData.paths;
   const a=base.rot*step;
   for(const child of model.children.slice(3)){
+    if(child.userData.slope)continue;
     const {x,z}=child.position;
     const u=x*Math.cos(a)+z*Math.sin(a),v=z*Math.cos(a)-x*Math.sin(a);
     if(points.some(([px,pz,w])=>Math.hypot(u-px,v-pz)<w+(child.isGroup?.53:.2)))model.remove(child);

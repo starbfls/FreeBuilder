@@ -70,16 +70,18 @@ const hydro=(()=>{
     const sides=axes.map(([u,v],d)=>{
       const key=neighbour(i,d),other=plan.bases.get(key),next=plan.hydro.get(key);
       const port=next?.ports.indexOf(mod6(d+3))??-1;
-      const mouth=port>=0?next.radii[port]:0;
-      const wet=landmarkWater.includes(other?.type)||(!other&&sea);
+      const lakeDrop=landmarkWater.includes(type)&&landmarkWater.includes(other?.type)&&relief.height(i)!==relief.height(other);
+      const mouth=lakeDrop?1.48:port>=0?next.radii[port]:(plan.outlets.get(id+':'+d)?.radius||0);
+      const wet=landmarkWater.includes(other?.type)&&relief.height(i)===relief.height(other)||(!other&&sea);
       return {u,v,d,mouth,wet,salt:other?.type==='sea'||!other,fresh:other?.type==='openWater'};
     });
+    const winter=winterBank(i,plan,ground);
     const seed=variantFor(i);
-    const key=JSON.stringify([type,seed,base,link,sides.map(s=>[s.mouth,s.wet,s.salt,s.fresh]),route?.ports,route?.widths]);
+    const key=JSON.stringify([type,seed,base,link,winter?.signature,sides.map(s=>[s.mouth,s.wet,s.salt,s.fresh]),route?.ports,route?.widths]);
     if(cache.has(key))return cache.get(key);
     const lines=link?paths(i,link):[];
     const p=new THREE.Group(),rng=randomSource(seed+7);
-    const grass=new THREE.Color(({suMoss:0x899257,suAutumn:0xc2b375,suPaving:0xbfb5a1,moor:0x75875e,turf:0x9faa55,sand:0xe9cf98,square:0x9b9180})[base]||0x94a95e);
+    const grass=new THREE.Color(({...(relief.names[base]?{[base]:0x669561}:{}),...frost.colors,...pastoralForest.colors,suMoss:0x899257,suAutumn:0xc2b375,suPaving:0xbfb5a1,moor:0x75875e,turf:0x9faa55,sand:0xe9cf98,square:0x9b9180})[base]||0x94a95e);
     function depth(x,z){
       let d=link?nearest(lines,x,z):4,edge=half,limit=null;
       for(const s of sides){
@@ -112,8 +114,10 @@ const hydro=(()=>{
       if(limit!==null)d=lerp(limit,d,smooth(edge,0,.78));
       return d;
     }
+    const depths=[];
     const geo=waterGrid(axes,(x,z)=>{
       const d=depth(x,z);
+      if(sea)depths.push(d);
       let color=shoreColor(d);
       if(d<0)color.lerp(grass,1-smooth(d,-.34,-.03));
       if(sea){
@@ -123,25 +127,29 @@ const hydro=(()=>{
         }
         color.lerp(ocean(d),salt);
       }
+      if(winter&&d>=-.35)return winter.shade(x,z,d,color,shoreHeight(d));
       return [d<-.35?-.025:shoreHeight(d),color];
     });
+    if(sea)geo.setAttribute('shoreDistance',new THREE.Float32BufferAttribute(depths,1));
     const top=new THREE.Mesh(geo,bankMaterial);
     top.receiveShadow=true;top.renderOrder=2;p.add(top);
     const road=route?routeModel(route).userData.paths:null;
     if(type==='canal')canalWalls(p,lines,depth,road);
     const waves=group(p);
-    waves.name='lakeRipples';waves.userData.stream=!!link;
+    waves.name='lakeRipples';waves.userData.icy=!!winter;waves.userData.stream=!!link;
     for(let n=0;n<64&&waves.children.length<15;n++){
       const a=rng()*6.28,r=Math.sqrt(rng())*3.17,x=r*Math.cos(a),z=r*Math.sin(a);
       const d=depth(x,z);
-      if(d>.41){
+      if(d>(winter?.strength(x,z)>.3?(link?.56:1):.41)){
         const glint=new THREE.Mesh(rippleGeometry,rippleMaterial);
         glint.position.set(x,.055,z);glint.scale.set(.07+rng()*.18,1,.014);waves.add(glint);
       }else if(!sea&&!pure&&type!=='canal'&&Math.abs(d)<.15&&!road&&n<42){
+        if(winter?.strength(x,z)>.33)stone(p,frost.snow,x,.173,z,.157).scale.y=.49;
         stone(p,n%2?0xa29378:0x887e6b,x,.071,z,.1+rng()*.16).scale.y=.61;
       }
     }
     const result={p,depth,key,lines};
+    if(cache.size>=240)cache.delete(cache.keys().next().value);
     cache.set(key,result);
     return result;
   }
@@ -153,15 +161,18 @@ const hydro=(()=>{
   function model(i,plan){
     const shape=surface(i,plan),base=groundAt(i,plan.bases);
     const field=briarFields.types.has(base.type);
-    const land=(field?briarFields.field(base,plan,shape):modelFor(base)).clone();
+    const land=(landforms.names[base.type]?modelFor({...base,type:"alpGrass"}):alpineTerrain.levels[base.type]?library.drift:field?briarFields.field(base,plan,shape):modelFor(base)).clone();
     land.rotation.y=field?0:base.rot*step;
     const route=plan.routes.get(hexKey(i));
     if(route)clearCorridor(land,base,route);
     const layer=base.type==='square'?land.children[0]:land;
     const count=base.type==='square'?2:3;
+    snowSurface.apply(land,alpineTerrain.levels[base.type]?{...base,type:"drift"}:base,plan.bases);
     const groundTop=layer.children[count-1];
     layer.remove(...layer.children.slice(0,count));
-    const soil=new THREE.Mesh(cap,groundTop.material);
+    const snowy=groundTop.material===snowSurface.mat;
+    const soil=snowy?groundTop:new THREE.Mesh(cap,groundTop.material);
+    if(snowy)soil.geometry.setDrawRange(soil.geometry.groups[1].start,soil.geometry.groups[1].count);
     soil.receiveShadow=true;
     layer.add(soil);
     if(!field&&base.type!=='square'){

@@ -61,12 +61,18 @@ const islandExtras=(()=>{
       for(const y of [1.01,2.67]){
         const w=y>2?1.51:2.05;
         box(mast,oak,0,y+1.17,0,w+.34,.09,.09);
+        const sail=group(mast,0,y+1.17,0);
+        sail.userData.motion='silk';
         for(let k=0;k<8;k++){
           const t=k/7;
-          box(mast,k===1?rust:linen,0,y+1.06-t*1.16,.11+.27*Math.sin(t*Math.PI),w+.18*t,.19,.14);
+          box(sail,k===1?rust:linen,0,-.11-t*1.16,.11+.27*Math.sin(t*Math.PI),w+.18*t,.19,.14);
         }
       }
       for(const side of [-1,1])beam(mast,tar,[0,3.8,0],[.23,0,side*.97],.025);
+    }
+    for(const s of [-1,1]){
+      beam(p,tar,[s*1.14,s<0?5.4:4.6,0],[s*2.83,.77,0],.024);
+      for(const z of [-.54,.54])round(p,oak,s*1.72,.79,z,.13,.36,.13,8);
     }
     const pennant=group(p,-1.14,3.48,0);pennant.scale.setScalar(.54);islandModels.flag(pennant);
   }
@@ -112,6 +118,7 @@ const islandExtras=(()=>{
       const g=group(p);g.rotation.y=n*2.51;
       round(g,oak,0,.28,0,.14,1.57).rotation.x=1.38;
       round(g,n%2?0xffbe47:0xe65a27,.22,.71,0,.31,1.19-n*.09,0,5).rotation.z=.22;
+      g.children[g.children.length-1].userData.motion='flame';
     }
   }
   function hammock(p){

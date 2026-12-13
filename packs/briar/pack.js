@@ -25,7 +25,11 @@ const briarPack=(()=>{
   add('elderOak','千年橡树',briarLegends.elder,one);
   add('stoneCircle','巨石阵 · 3格',briarLegends.circle,[[0,0],[1,0],[0,1]]);
   add('darkManor','绯月庄园',p=>cottage(p,'manor'),one);
-  add('crofter','茅草农舍',p=>cottage(p,'farm'),one);
+  add('crofter','茅草农舍',(p,rng)=>cottage(p,'farm',rng),one);
+  registerProp('crofter',(g,rng)=>{
+    const house=group(g);
+    cottage(house,'farm',rng);briarStone.batch(g);
+  });
   add('windmill','风车',mill,one);
   add('smithy','铁匠铺',p=>cottage(p,'smithy'),one);
   add('highlandStation','高地车站',briarTravel.station,one);
@@ -69,11 +73,15 @@ const briarPack=(()=>{
     p.scale.setScalar(.73+rng()*.39);
     const wool=[0xeee1c8,0xfff5df,0xd3c6b7,0xb29b85][Math.floor(rng()*4)];
     const skin=rng()<.7?0x423832:0x956b4c;
-    for(const s of [-1,1])for(const k of [-1,1])round(p,skin,s*.33,.23,k*.18,.065,.46);
+    for(const s of [-1,1])for(const k of [-1,1]){
+      const leg=group(p,s*.33,.46,k*.18);
+      leg.name='sheepLeg';leg.userData.motion='hoof';leg.userData.stride=s*k;
+      round(leg,skin,0,-.23,0,.065,.46);
+    }
     stone(p,wool,0,.63,0,.48).scale.set(1.4,.91,.92);
     const head=group(p,.54,.67,0);
     head.rotation.y=(rng()-.5)*.8;
-    head.rotation.z=grazing?-1.24:.12;
+    head.rotation.z=grazing?-1.24:.12;head.userData.motion='graze';
     stone(head,skin,grazing?.39:.12,0,0,.27).scale.x=1.13;
     for(const s of [-1,1])stone(head,skin,grazing?.29:.04,.14,s*.24,.115);
   });
