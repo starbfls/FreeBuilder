@@ -10,7 +10,7 @@ const buildingRows=(()=>{
       left.userData.rowEnd=-1;right.userData.rowEnd=1;
       build({body,left,right,length},rng);
     });
-    library[type]=modelFor({type,variant:7,q:0,r:0,x:0,z:0});
+    assets.register(type,()=>modelFor({type,variant:7,q:0,r:0,x:0,z:0}));
   }
   function index(data){
     const map=new Map();

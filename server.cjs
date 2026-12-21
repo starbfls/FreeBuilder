@@ -2,16 +2,27 @@
 const http=require('node:http');
 const fs=require('node:fs');
 const path=require('node:path');
-const crypto=require('node:crypto');
+
 const {spawn}=require('node:child_process');
 const port=43127;
 const origin='http://127.0.0.1:'+port;
 
 function createServer(folder=path.join(__dirname,'saves'),url=origin){
-  const world=path.join(folder,'world.json');
-  fs.mkdirSync(folder,{recursive:true});
-  const read=()=>fs.existsSync(world)?fs.readFileSync(world,'utf8'):'';
-  const revision=data=>crypto.createHash('sha256').update(data).digest('hex');
+  const command=require('./editor/world-command.js');
+  const root=path.join(folder,'worlds');
+  fs.mkdirSync(root,{recursive:true});
+  const filename=k=>path.join(root,k+'.json');
+  const db={
+    get(k){const f=filename(k);return fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null},
+    keys(prefix){return fs.readdirSync(root).filter(f=>f.startsWith(prefix)&&f.endsWith('.json')).map(f=>f.slice(0,-5))},
+    put(k,row){
+      const f=filename(k);
+      fs.writeFileSync(f+'.tmp',JSON.stringify(row));
+      fs.renameSync(f+'.tmp',f);
+    },
+    remove(k){fs.unlinkSync(filename(k))}
+  };
+  // No asynchronous filesystem calls between the revision check and rename.
   return http.createServer(async(req,res)=>{
     function send(code,body='',type='text/plain'){
       res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
@@ -22,42 +33,30 @@ function createServer(folder=path.join(__dirname,'saves'),url=origin){
     try{
       if('http://'+req.headers.host!==url)return send(403);
       const file=new URL(req.url,url).pathname;
-      if(file==='/api/world'){
-        if(req.method==='GET'){
-          const data=read();
-          return json({revision:revision(data),items:data?JSON.parse(data):null});
-        }
-        if(req.method!=='PUT'||req.headers.origin!==url||req.headers['content-type']!=='application/json')return send(403);
+      if(file==='/api/world')return send(410);
+      if(file==='/api/worlds'){
+        if(req.method==='GET')return json({version:2});
+        if(req.method!=='POST'||req.headers.origin!==url||req.headers['content-type']!=='application/json')return send(403);
         const chunks=[];
         let size=0;
         for await(const part of req){
           size+=part.length;
-          if(size>4*1024*1024)return send(413);
+          if(size>12*1024*1024)return send(413);
           chunks.push(part);
         }
         const payload=JSON.parse(Buffer.concat(chunks).toString());
-        if(!Array.isArray(payload.items)||payload.items.length>3000||!payload.items.every(i=>
-          i&&typeof i.type==='string'&&[i.q,i.r,i.rot].every(Number.isSafeInteger)&&[i.x,i.z].every(Number.isFinite)))return send(400);
-        // Keep revision check and atomic replacement together, without awaiting.
-        const old=read();
-        if(payload.revision!==revision(old))return send(409);
-        const data=JSON.stringify(payload.items);
-        if(data!==old){
-          if(old){
-            if(!Array.isArray(JSON.parse(old)))return send(422);
-            fs.copyFileSync(world,path.join(folder,'backup.json'));
-          }
-          fs.writeFileSync(world+'.tmp',data);
-          fs.renameSync(world+'.tmp',world);
+        if(payload.op==='legacy'){
+          const f=path.join(folder,'world.json');
+          return json(fs.existsSync(f)?JSON.parse(fs.readFileSync(f,'utf8')):null);
         }
-        return json({revision:revision(data)});
+        return json(await command(db,payload));
       }
       if(req.method!=='GET')return send(405);
       const asset=file==='/'?'editor.html':file.slice(1);
-      if(!/^(?:(?:editor|index)\.html|(?:editor|core|vendor|packs)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css|html|png))$/.test(asset))return send(404);
-      const type={js:'text/javascript',html:'text/html',css:'text/css',png:'image/png'}[asset.split('.').pop()];
+      if(!/^(?:(?:editor|index)\.html|(?:editor|core|vendor|packs)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css|html|png|webp))$/.test(asset))return send(404);
+      const type={js:'text/javascript',html:'text/html',css:'text/css',png:'image/png',webp:'image/webp'}[asset.split('.').pop()];
       send(200,fs.readFileSync(path.join(__dirname,asset)),type);
-    }catch(e){send(e.code==='ENOENT'?404:500)}
+    }catch(e){send(e.status||(e.code==='ENOENT'?404:500))}
   });
 }
 module.exports=createServer;
@@ -67,8 +66,8 @@ if(require.main===module){
   server.on('error',async e=>{
     if(e.code==='EADDRINUSE'&&process.argv.includes('--open')){
       try{
-        const data=await (await fetch(origin+'/api/world')).json();
-        if(data.revision){open();return}
+        const data=await (await fetch(origin+'/api/worlds')).json();
+        if(data.version===2){open();return}
       }catch{}
     }
     console.error(e.message);

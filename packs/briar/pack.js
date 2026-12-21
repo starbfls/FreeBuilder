@@ -5,20 +5,17 @@ const briarPack=(()=>{
   function add(id,name,make,cells){
     ids.add(id);catalog[id]=name;
     if(cells)footprints[id]=cells;
-    const model=new THREE.Group();
-    make(model,randomSource(7));
-    briarStone.batch(model);
-    library[id]=model;
+    assets.build(id,(model,rng)=>{make(model,rng);briarStone.batch(model)});
   }
   for(const [id,name] of Object.entries({moor:'高地草原',heath:'石楠花原',oakwood:'古橡树林',deadwood:'枯木林'})){
     ids.add(id);catalog[id]=name;terrain.push(id);
     const build=(p,rng)=>pasture(id,p,rng);
     variedPlots.set(id,build);
-    library[id]=modelFor({type:id,q:0,r:0,x:0,z:0});
+    assets.register(id,()=>modelFor({type:id,q:0,r:0,x:0,z:0}));
   }
   for(const [id,name] of Object.entries({wheat:'金色麦田',vegetables:'菜田',plough:'耕地'})){
     ids.add(id);catalog[id]=name;terrain.push(id);
-    library[id]=briarFields.field({type:id,q:0,r:0});
+    assets.register(id,()=>briarFields.field({type:id,q:0,r:0}));
   }
   add('hillfort','山城 · 6格',briarStone.castle,[[0,0],[-1,0],[1,0],[-1,1],[0,1],[1,1]]);
   add('abbey','修道院 · 4格',abbey,[[0,0],[1,0],[0,1],[1,1]]);

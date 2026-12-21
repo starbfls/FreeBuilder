@@ -1,5 +1,35 @@
 const pastoralLife=(()=>{
+  function horse(p,rng){
+    const coat=[0x944927,0x603724,0xbc7843,0xe0d5be][Math.floor(rng()*4)];
+    const mane=coat===0xbc7843?0xe5bd77:0x30221c;
+    p.scale.setScalar(.85+.17*rng());
+    stone(p,coat,0,1.08,0,.51).scale.set(1.81,.9,.78);
+    for(const s of [-1,1]){
+      stone(p,coat,s*.54,1.06,0,.4).scale.set(.98,1.14,.91);
+      const x=s*.59;
+      for(const side of [-1,1]){
+        const z=side*.205,step=side*s*.083,knee=x+(s<0?-.13:.04);
+        link(p,coat,[x,1.04,z],[knee,.48,z],.158);
+        link(p,coat,[knee,.5,z],[x+step,.15,z],.113);
+        round(p,0xefe1bd,x+step,.19,z,.069,.17,.064);
+        box(p,0x31271e,x+step+.025,.068,z,.194,.13,.159);
+      }
+    }
+    const head=group(p,.54,1.31,0);head.userData.motion='pfGraze';
+    round(head,coat,.2,.29,0,.338,1.04,.195,9).rotation.z=-.49;
+    for(let n=0;n<6;n++)stone(head,mane,-.15+n*.111,.13+n*.135,0,.137).scale.set(.95,1.56,1.12);
+    stone(head,coat,.61,.702,0,.277).scale.set(1.23,1,.78);
+    round(head,coat,.815,.562,0,.155,.57,.219).rotation.z=.88;
+    stone(head,0x574339,1.03,.389,0,.166).scale.x=1.19;
+    link(head,0xf1dfbc,[.75,.87,0],[1.09,.54,0],.082);
+    for(const s of [-1,1]){
+      stone(head,0x211c1a,.72,.74,s*.19,.042);
+      round(head,coat,.481,1,s*.122,.083,.32,.01,5).rotation.z=.16;
+    }
+    for(let j=0;j<4;j++)stone(p,mane,-.88-.094*j,1.26-.215*j,0,.142).scale.set(1,1.96,.89);
+  }
   function creature(p,id,rng){
+    if(id==='pfHorse')return horse(p,rng);
     const deer=id==='pfHart',cow=id==='pfCow',goat=id==='pfGoat',boar=id==='pfBoar',dog=id==='pfDog',tiny=id==='pfSquirrel';
     const fur=deer?0xa46234:cow?0xf0ddbe:goat?0xd4c4a4:boar?0x53392a:dog?0xb87a3b:0xaf4b1e;
     const dark=0x39271f,h=deer?.93:cow?.82:.61;
@@ -53,11 +83,27 @@ const pastoralLife=(()=>{
       }
     }
     if(id==='pfTrough'){
-      box(p,0x868474,0,.32,0,2.72,.64,.91);
-      box(p,0x71a4a0,0,.649,0,2.45,.02,.69);
-      round(p,oak,-1.15,.85,0,.147,1.71);
-      box(p,oak,-.854,1.5,0,.791,.148,.167);
-      round(p,0xc0ebe2,-.54,1.05,0,.033,.81);
+      for(const s of [-1,1]){
+        box(p,0x776b59,s*1.03,.128,0,.39,.256,1.21);
+        for(let j=0;j<3;j++){
+          box(p,[oak,0x9c6238,0xb47c49][j],0,.31+.179*j,s*.462,3.04,.17,.117);
+          box(p,0x945d36,s*1.43,.31+.179*j,0,.133,.17,.821);
+        }
+        box(p,0xcd975e,0,.777,s*.462,3.08,.063,.151);
+        for(const z of [-.54,.54]){
+          box(p,0x3f433d,s*1.16,.495,z,.127,.571,.052);
+          for(const y of [.314,.698])stone(p,0x998e73,s*1.16,y,z*1.048,.038);
+        }
+      }
+      box(p,0x4d9996,0,.612,0,2.77,.061,.834);
+      round(p,oak,-1.69,.99,0,.178,1.98,.14);
+      round(p,0xd3a165,-1.69,1.987,0,.135,.021);
+      for(const y of [.47,1.36,1.89])round(p,0x43403b,-1.69,y,0,.185,.092);
+      round(p,0xa87540,-1.24,1.61,0,.123,1.09).rotation.z=Math.PI/2;
+      round(p,0x42514a,-.74,1.49,0,.106,.23);
+      round(p,0xbfeae0,-.74,1,0,.038,.76);
+      for(const r of [.119,.238,.34])mesh(p,new THREE.TorusGeometry(r,.012,4,20),0xb2ded0,-.74,.65,0).rotation.x=Math.PI/2;
+      for(let j=0;j<4;j++)pastoralForest.flora(group(p,1.61,.01,j*.25-.4),rng,true);
     }
     if(id==='pfHay'){
       for(let j=0;j<8;j++)round(p,j%2?0xc79a37:0xdfb749,0,.13+j*.23,0,1.03-j*.108,.27,1-j*.118,11);
@@ -79,6 +125,9 @@ const pastoralLife=(()=>{
       round(p,0x8c9490,j*.63,.396,0,.29,.794,.227,12);
       round(p,0xb6b8a9,j*.63,.845,0,.16,.135);
       round(p,0x4d5650,j*.63,.926,0,.207,.04);
+      for(const y of [.09,.68])round(p,0x59645f,j*.63,y,0,.302-y*.076,.046);
+      mesh(p,new THREE.TorusGeometry(.221,.022,5,14,Math.PI),0x534b40,j*.63,.84,0);
+      round(p,oak,j*.63,1.052,0,.036,.181).rotation.z=1.57;
     }
     if(id==='pfStump'){
       round(p,oak,0,.33,0,.49,.66,.377);
@@ -91,11 +140,29 @@ const pastoralLife=(()=>{
       box(p,oak,0,.91,1.39,.086,1.82,.093);
     }
     if(id==='pfShrine'){
-      box(p,0x8c8271,0,.86,0,.71,1.72,.72);
-      box(p,0x64422f,0,1.98,0,1.09,1,.92);
-      box(p,0xeac079,0,1.98,.49,.687,.791,.05);
-      box(p,oak,0,1.98,.55,.067,.58,.055);box(p,oak,0,2.08,.55,.39,.058,.055);
-      pastoralHouses.roof(p,1.06,.87,2.45,.6,0x465b56);
+      for(let j=0;j<3;j++)box(p,0x938777,0,.088+j*.169,0,1.56-.24*j,.162,1.38-.2*j);
+      for(let j=0;j<5;j++)for(const s of [-1,1]){
+        const row=group(p,0,.607+.217*j,0);
+        row.rotation.y=j%2?Math.PI/2:0;
+        box(row,j%2?0xa9a08c:0xbdb097,s*.209,0,0,.408,.209,.84);
+      }
+      box(p,0x726556,0,1.637,0,1.31,.149,1.19);
+      box(p,oak,0,2.29,-.33,1.25,1.2,.25);
+      box(p,0xead4a2,0,2.28,-.176,1.013,1.073,.09);
+      round(p,0xe6a13e,0,2.44,-.108,.312,.062,.312,20).rotation.x=1.57;
+      box(p,0x553322,0,2.33,-.029,.087,.9,.085);
+      box(p,0x553322,0,2.47,-.029,.56,.091,.085);
+      for(const s of [-1,1]){
+        box(p,oak,s*.55,2.28,.39,.135,1.23,.154);
+        for(const y of [1.84,2.76])box(p,0xbd8848,s*.55,y,.39,.176,.102,.193);
+        round(p,0xb13227,s*.32,1.86,.27,.078,.304);
+        stone(p,0xffd468,s*.32,2.055,.27,.069).scale.y=1.65;
+        for(let j=0;j<3;j++)pastoralForest.flora(group(p,s*(.79+rng()*.23),0,.54-j*.44),rng,true);
+      }
+      box(p,oak,0,2.84,.39,1.47,.125,.177);
+      pastoralHouses.roof(p,1.27,1.04,2.89,.59,0x465b56);
+      box(p,0xa98144,0,3.682,0,.062,.572,.063);
+      box(p,0xa98144,0,3.78,0,.333,.063,.064);
     }
   }
   return {animal,creature,prop};

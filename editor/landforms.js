@@ -32,6 +32,7 @@ const landforms=(()=>{
       const c=e>.68&&e<.94?0x89704a:e>.49?0x829346:palette[b%2];
       return [y+.035,new THREE.Color(c)];
     },32);
+    geo.userData.detailGrid=32;
     const m=new THREE.Mesh(geo,bankMaterial);
     m.userData.bakedSurface=m.userData.slope=m.receiveShadow=m.castShadow=true;g.add(m);
     const seed=randomSource(variantFor(i)),plants=new THREE.Group();
@@ -101,7 +102,7 @@ const landforms=(()=>{
   function install(){
     for(const [type,name] of Object.entries(names)){
       catalog[type]=name;terrain.push(type);relief.names[type]=name;
-      library[type]=model({type,q:0,r:0,x:0,z:0});
+      assets.register(type,()=>model({type,q:0,r:0,x:0,z:0}));
     }
   }
   return {install,names,canyon,field,model,gorge,sampler};

@@ -51,8 +51,8 @@ function previewDistrict(pos,accept=false){
   const overlap=tiles.some(i=>network.bases.has(hexKey(i)));
   const next=items.concat(region);
   const error=overlap?'红格已有地块，请移到空白处':
-    next.length>3000?'当前布局最多保存 3000 项':
-    region.some(i=>Math.max(Math.abs(i.q),Math.abs(i.r))>=10000)?'超出地图范围':placementError(next);
+    next.length>WORLD_LIMIT?'当前布局最多保存 '+WORLD_LIMIT+' 项':
+    region.some(i=>Math.max(Math.abs(i.q),Math.abs(i.r))>=10000)?'超出地图范围':accept?placementError(next):placementError(region);
   if(accept&&!error){
     choose(null);
     commit(next);

@@ -7,15 +7,23 @@ const gusuPack=(()=>{
   function add(id,name,make,cells){
     ids.add(id);catalog[id]=name;
     if(cells)footprints[id]=cells;
-    const g=new THREE.Group();
-    make(g,randomSource(7));
-    briarStone.batch(g);
-    library[id]=g;
+    assets.build(id,(g,rng)=>{
+      make(g,rng);
+      briarStone.batch(g);
+      // Canvas lettering needs its own material after the static mesh is batched.
+      if(id==='jiangnanStation'){
+        const board=group(g,0,0,-1.47);
+        board.scale.y=1.46;
+        londonArchitecture.signboard(board,'江 南 車 站',2.21,1.79,.156,0x214038);
+      }
+      if(id==='suTheatre')londonArchitecture.signboard(g,'江 南 戲 園',2.24,3.32,1.67,0x244137);
+      if(id==='suBookHall')londonArchitecture.signboard(g,'姑 蘇 書 場',1.84,2.18,1.86,0x572e20);
+    });
   }
   for(const [id,name] of Object.entries({suAutumn:'秋草地',suMoss:'苔庭',suPaving:'青砖院',mapleGrove:'丹枫林',goldGrove:'银杏林',suBamboo:'翠竹林',silkGrove:'桑林',osmanthusGrove:'桂花林',bananaGrove:'芭蕉林'})){
     ids.add(id);catalog[id]=name;terrain.push(id);
     variedPlots.set(id,(p,rng)=>terrainModel(p,id,rng));
-    library[id]=modelFor({type:id,q:0,r:0,x:0,z:0});
+    assets.register(id,()=>modelFor({type:id,q:0,r:0,x:0,z:0}));
   }
   add('rainGarden','听雨园 · 6格',garden,[...row,[-1,1],[0,1],[1,1]]);
   add('yunyan','云岩古塔',tower,one);
@@ -23,14 +31,8 @@ const gusuPack=(()=>{
   add('mapleTemple','枫桥古寺',temple,[[0,0],[1,0],[0,1]]);
   add('silkHall','织造坊 · 2格',atelier,pair);
   add('jiangnanStation','江南车站 · 2格',jiangnanStation,pair);
-  // Canvas lettering needs its own material after the static mesh is batched.
-  const board=group(library.jiangnanStation,0,0,-1.47);
-  board.scale.y=1.46;
-  londonArchitecture.signboard(board,'江 南 車 站',2.21,1.79,.156,0x214038);
   add('suTheatre','江南戏园 · 2格',suCulture.theatre,pair);
   add('suBookHall','姑苏书场',suCulture.bookHall,one);
-  londonArchitecture.signboard(library.suTheatre,'江 南 戲 園',2.24,3.32,1.67,0x244137);
-  londonArchitecture.signboard(library.suBookHall,'姑 蘇 書 場',1.84,2.18,1.86,0x572e20);
   add('suInn','茶楼 · 2格',inn,pair);
   add('suHouse','水巷人家',p=>suCraft.hall(p,4.27,3.04),one);
   add('suTea','竹影茶亭',(p,rng)=>{tea(p);bamboo(group(p,1.51,0,-1.62),rng)},one);
@@ -61,9 +63,7 @@ const gusuPack=(()=>{
   add('silkRack','晾绸架',silk);
   // Keep old placements loadable without listing these components.
   for(const [id,name,w] of [['moonGate','月洞门',4.12],['suWall','漏窗墙',3.46]]){
-    const legacy=new THREE.Group();
-    suCraft.wall(legacy,w,id==='moonGate');
-    library[id]=legacy;
+    assets.build(id,g=>suCraft.wall(g,w,id==='moonGate'));
     Object.defineProperty(catalog,id,{value:name,enumerable:false});
   }
   add('suGo','围棋石桌',suCulture.go);

@@ -106,12 +106,61 @@ const pastoralHouses=(()=>{
       }
     }
   }
+  function chapel(g){
+    // Whitewashed nave, copper onion dome and an open belfry.
+    box(g,0x897d6a,0,.19,-.37,3.54,.38,4.13);
+    box(g,plaster,0,1.66,-.37,3.33,2.77,3.94);
+    const cap=group(g,0,0,-.37);
+    for(let n=0;n<14;n++)box(cap,plaster,0,3.05+n*.121,0,3.36-n*.235,.133,3.93);
+    roof(cap,3.45,3.98,3.04,1.82,0x46534e);
+    function arch(p,x,y,z,w,h){
+      const f=group(p,x,y,z);
+      for(const [color,r,d] of [[0xb7a58a,w+.094,0],[beam,w,.036],[0xffce81,w-.056,.072]]){
+        box(f,color,0,h/2,d,2*r,h,.082);
+        round(f,color,0,h,d,r,.082,r,20).rotation.x=1.57;
+      }
+      box(f,oak,0,h*.57,.129,.046,h+w,.044);
+      for(const v of [.41,.86])box(f,oak,0,h*v,.129,w*2,.045,.045);
+    }
+    for(const s of [-1,1]){
+      const facade=group(g,s*1.67,0,-.37);facade.rotation.y=s*Math.PI/2;
+      for(const x of [-1.25,0,1.25])arch(facade,x,1.01,0,.287,1.13);
+      for(const x of [-1.91,-.642,.642,1.91])box(facade,0xdbc598,x,1.57,0,.149,2.82,.16);
+      arch(g,s*1.19,1.08,1.6,.234,.93);
+      flowerBox(g,s*1.211,.74,1.81,.68);
+    }
+    const t=group(g,0,0,1.53);
+    box(t,0xeee1bc,0,2.55,0,1.59,5.1,1.43);
+    for(let j=0;j<3;j++)box(t,0xa69b87,0,.061+j*.119,1.27-j*.21,1.52,.122,.42);
+    arch(t,0,.35,.72,.502,1.14);
+    for(let j=-3;j<=3;j++)box(t,j%2?oak:0x805133,j*.136,.928,.87,.13,1.154,.07);
+    for(const s of [-1,1])for(const y of [.57,1.31])box(t,beam,s*.294,y,.919,.296,.057,.044);
+    for(let n=0;n<4;n++){
+      const side=group(t);side.rotation.y=n*Math.PI/2;
+      round(side,brass,0,4.48,.804,.441,.08,.441,24).rotation.x=1.57;
+      round(side,0xffebbe,0,4.48,.853,.377,.04,.377,24).rotation.x=1.57;
+      link(side,beam,[0,4.48,.89],[.17,4.68,.89],.04);
+      link(side,beam,[0,4.48,.89],[-.184,4.51,.89],.045);
+      box(side,oak,.613,5.599,.613,.149,1.03,.149);
+    }
+    for(const y of [5.1,6.08])box(t,slate,0,y,0,1.85,.163,1.84);
+    round(t,brass,0,5.61,0,.344,.586,.133,12);
+    round(t,brass,0,5.34,0,.403,.097,.382,12);
+    stone(t,beam,0,5.21,0,.094);
+    let y=6.15,r=.975;
+    for(const [top,h] of [[.58,.22],[.749,.28],[.68,.34],[.333,.311],[.094,.496]]){
+      round(t,0x36615c,0,y+h/2,0,r,h,top,12);y+=h;r=top;
+    }
+    stone(t,brass,0,y,0,.136);
+    box(t,brass,0,y+.397,0,.056,.78,.056);
+    box(t,brass,0,y+.51,0,.41,.054,.056);
+  }
   function shed(g,kind){
-    const barn=kind==='barn',church=kind==='chapel',dairy=kind==='dairy';
-    const h=church?3.24:2.55;
-    box(g,church?plaster:oak,0,h/2,-.23,3.8,h,2.77);
-    for(let n=0;n<9;n++)box(g,church?plaster:honey,0,h+n*.164,-.23,3.85-n*.417,.172,2.82);
-    const cap=group(g,0,0,-.23);roof(cap,3.91,2.84,h,1.51,church?slate:0x775241);
+    const barn=kind==='barn',dairy=kind==='dairy';
+    const h=barn?2.84:2.55;
+    box(g,oak,0,h/2,-.23,3.8,h,2.77);
+    for(let n=0;n<9;n++)box(g,honey,0,h+n*.164,-.23,3.85-n*.417,.172,2.82);
+    const cap=group(g,0,0,-.23);roof(cap,3.91,2.84,h,1.51,barn?0x684039:0x775241,barn);
     for(const s of [-1,1]){
       const side=group(g,s*1.9,0,0);side.rotation.y=s*Math.PI/2;
       windowBay(side,0,1.36,.06,slate);
@@ -120,6 +169,31 @@ const pastoralHouses=(()=>{
     }
     box(g,0x36251e,0,1,1.177,barn||dairy?3.34:.98,2,.12);
     if(barn){
+      for(const s of [-1,1]){
+        for(let j=0;j<10;j++){
+          box(g,j%2?0x855235:0x9d6138,s*1.912,.245+.25*j,-.23,.063,.232,2.77);
+        }
+        for(const z of [-1.57,-.85,.79,1.12])box(g,beam,1.95*s,1.34,z,.131,2.68,.112);
+        box(g,0x90826c,1.94*s,.185,-.23,.197,.37,2.88);
+        link(g,beam,[s*1.79,2.85,1.24],[0,4.23,1.24],.146);
+        box(g,beam,s*1.59,2.35,1.26,.156,.83,.174);
+        box(g,honey,s*.85,2.31,1.286,1.03,.41,.109);
+        for(let j=0;j<6;j++){
+          const bale=round(g,j%2?0xe1b64d:0xc3903e,s*(.16+j*.176),.55,1.235,.093,1.05,.125);
+          bale.rotation.z=(j-2.5)*.064;
+        }
+      }
+      for(const y of [2.03,2.68])box(g,beam,0,y,1.29,3.98,.166,.193);
+      box(g,beam,0,3.18,1.21,.97,.85,.153);
+      for(let j=-2;j<=2;j++)box(g,0xbf814c,j*.157,3.18,1.321,.077,.69,.067);
+      box(g,oak,0,3.83,1.67,.147,.152,1.06);
+      round(g,0x403931,0,3.66,2.08,.136,.096,.136,12).rotation.x=1.57;
+      round(g,0xc79962,0,3.218,2.132,.023,.839);
+      mesh(g,new THREE.TorusGeometry(.098,.027,5,12),beam,0,2.72,2.132);
+      for(const x of [-1.67,1.67]){
+        box(g,oak,x,.506,2.16,.135,1.012,.134);
+        for(const y of [.39,.815])box(g,honey,x,y,1.711,.109,.106,1.041);
+      }
       for(const s of [-1,1]){
         box(g,honey,s*1.25,.95,1.32,.84,1.9,.13);
         link(g,beam,[s*1.62,.12,1.42],[s*.91,1.8,1.42],.105);
@@ -132,12 +206,6 @@ const pastoralHouses=(()=>{
         for(let k=-2;k<=2;k++)round(g,k%2?0xf9bd48:0xe6972f,k*.59,.614+n*.52,1.455,.24,.257);
       }
       for(const x of [-1.22,1.21])round(g,0xbdb7a5,x,.39,1.98,.24,.78,.164);
-    }else if(church){
-      const t=group(g,0,0,.76);
-      box(t,plaster,0,4.53,0,1.43,2.19,1.4);
-      windowBay(t,0,4.98,.71,oak);
-      round(t,slate,0,6.34,0,1.25,1.61,.184,8);
-      box(t,brass,0,7.46,0,.084,.88,.084);box(t,brass,0,7.57,0,.49,.076,.073);
     }else{
       flowerBox(g,1.2,.89,1.48,.93);
       box(g,slate,0,2.16,1.29,1.39,.4,.18);
@@ -156,5 +224,5 @@ const pastoralHouses=(()=>{
     for(const x of [-.34,.34])link(g,oak,[x,0,2.05],[x,3.53,1.24],.095);
     for(let n=0;n<12;n++)box(g,honey,0,.184+n*.29,2.02-n*.066,.82,.061,.099);
   }
-  return {roof,house,shed,tower};
+  return {roof,house,shed,tower,chapel};
 })();

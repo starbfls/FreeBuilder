@@ -7,12 +7,12 @@ const alpinePack=(()=>{
     if(cells)footprints[id]=cells;
     const build=(g,rng)=>{make(g,rng);briarStone.batch(g)};
     if(random)registerProp(id,build);
-    library[id]=new THREE.Group();build(library[id],randomSource(12));
+    assets.build(id,build,12);
   }
   for(const [id,name] of Object.entries({snowRange:'连绵雪山',snowHill:'雪麓',pineClearing:'雪松疏林',winterHeath:'冬青雪甸',rimeWood:'雾凇林',iceMeadow:'冰晶原'})){
     ids.add(id);catalog[id]=name;terrain.push(id);frost.colors[id]=frost.snow;
     if(alpineTerrain.levels[id]){
-      library[id]=alpineTerrain.range({type:id,q:0,r:0});continue;
+      assets.register(id,()=>alpineTerrain.range({type:id,q:0,r:0}));continue;
     }
     variedPlots.set(id,(p,rng)=>{
       frost.plot('drift',p,rng);
@@ -34,7 +34,7 @@ const alpinePack=(()=>{
         bush.position.set(r*Math.cos(a),0,r*Math.sin(a));p.add(bush);
       }
     });
-    library[id]=modelFor({type:id,q:0,r:0,x:0,z:0});
+    assets.register(id,()=>modelFor({type:id,q:0,r:0,x:0,z:0}));
   }
   add('twinPeaks','永冬双峰 · 7格',alpinePeaks.summits,[...one,...directions]);
   add('blueCave','蓝晶冰窟 · 4格',alpinePeaks.cave,[...pair,[0,1],[1,1]]);

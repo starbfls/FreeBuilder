@@ -19,7 +19,9 @@ a{font:12px system-ui;letter-spacing:0;color:inherit}
 #list{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 h2{grid-column:1/-1;margin:13px 0 3px}
 #list button{padding:3px 0 6px;font-size:12px}
-img{display:block;width:100%;height:54px;object-fit:contain}
+.icon-slot{display:grid;place-items:center;height:54px}
+.icon-frame{display:block;position:relative;overflow:hidden;width:min(100%,73.636px);aspect-ratio:15/11}
+.icon-frame img{display:block;position:absolute;inset:auto;top:0;left:0;width:100%;height:100%}
 p,#status{font-size:12px;line-height:1.75;color:#627871}
 @media(max-width:800px){
 body{flex-direction:column}aside{width:100%;height:28%;padding:10px}
@@ -51,3 +53,20 @@ button{padding:8px 6px;font-size:12px}nav{gap:2px}
 #district{grid-template-columns:repeat(2,minmax(0,1fr))}
 
 footer{flex-wrap:wrap}
+
+#worlds{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header nav{flex-wrap:wrap;justify-content:flex-end}
+#worldDialog{width:min(920px,94vw);max-height:88dvh;border:1px solid #b7c2ae;border-radius:20px;background:#faf9ef;color:#284b42;padding:20px}
+#worldDialog::backdrop{background:#102e286b}
+.worldBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+#worldTitle{font:bold 23px serif;overflow-wrap:anywhere;flex:1}
+#worldPreset{margin-left:auto;background:white;color:inherit;padding:8px;border:1px solid #b7c2ae;border-radius:9px}
+#worldList{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(244px,100%),1fr));gap:12px}
+#worldList article{background:#fffdf6;padding:12px;border:1px solid #d6dacd;border-radius:14px;overflow-wrap:anywhere;font-size:12px;line-height:1.75}
+#worldList strong{font-size:16px}
+#worldList button{padding:5px 7px;margin:6px 3px 0 0;font-size:12px}
+#worldList img{width:100%;border-radius:8px}
+#worldNotice:not(:empty){display:block;color:#90351a}
+
+.qualityBar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px;color:#466259;margin:8px 0}.qualityBar select{padding:4px;border:1px solid #254a4129;border-radius:7px;background:#fff9;color:inherit}
+#streamStatus:not(:empty){position:absolute;right:10px;top:10px;padding:5px 9px;border-radius:8px;color:#315c51;background:#fffdf5d9;font-size:12px;pointer-events:none}

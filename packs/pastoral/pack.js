@@ -10,14 +10,17 @@ const pastoralPack=(()=>{
       batchScenery(g);
     };
     if(random)registerProp(id,build);
-    const g=library[id]=new THREE.Group();build(g,randomSource(12));
+    assets.build(id,build,12);
   };
   const woods={pfMeadow:'山地牧草甸',pfSpruces:'云杉密林',pfLarches:'金色落叶松林',pfBeeches:'山毛榉林',pfClearing:'林间空地',pfLogging:'采伐林场',pfFlowers:'高山野花甸',pfPasture:'山地牧场'};
   for(const [id,name] of Object.entries(woods)){
     ids.add(id);catalog[id]=name;terrain.push(id);
     const make=(g,rng)=>pastoralForest.plot(g,rng,id);
-    variedPlots.set(id,make);const g=library[id]=new THREE.Group();make(g,randomSource(7));
-    if(id==='pfPasture')pastoralForest.perimeter(g,{q:0,r:0},new Map());
+    variedPlots.set(id,make);
+    assets.build(id,(g,rng)=>{
+      make(g,rng);
+      if(id==='pfPasture')pastoralForest.perimeter(g,{q:0,r:0},new Map());
+    });
   }
   add('pfSawmill','水力锯木厂 · 4格',pastoralWater.mill,[[0,0],[0,-1],[1,-1],[1,-2]],false,true);
   add('pfManor','皇家狩猎庄园 · 3格',(g,rng)=>{
@@ -42,7 +45,7 @@ const pastoralPack=(()=>{
   add('pfFarm','阿尔卑斯农舍',(g,rng)=>pastoralHouses.house(g,rng,'farm'),one,true);
   add('pfBarn','山地牛棚',g=>pastoralHouses.shed(g,'barn'),one);
   add('pfLookout','林间瞭望塔',pastoralHouses.tower,one);
-  add('pfChapel','山村礼拜堂',g=>pastoralHouses.shed(g,'chapel'),one);
+  add('pfChapel','山村小礼拜堂',pastoralHouses.chapel,one);
   add('pfYard','木材堆放场 · 2格',g=>{
     for(let n=0;n<4;n++)pastoralForest.pile(group(g,n*2.52-.26,0,n%2?.54:-.397));
     pastoralLife.prop(group(g,3,0,-1.63),'pfSign');
@@ -76,14 +79,26 @@ const pastoralPack=(()=>{
   for(const [id,name] of Object.entries({pfSpruce:'欧洲云杉',pfLarch:'金色落叶松',pfBeech:'山毛榉'})){
     add(id,name,(g,rng)=>{g.scale.setScalar(.76+rng()*.39);const t=group(g);pastoralForest.sapling(t,id,rng)},null,true,true);
   }
-  for(const [id,name] of Object.entries({pfHart:'赤鹿',pfCow:'山地奶牛',pfGoat:'山羊',pfBoar:'野猪',pfDog:'山地猎犬',pfSquirrel:'赤松鼠'}))
+  for(const [id,name] of Object.entries({pfHart:'赤鹿',pfCow:'山地奶牛',pfHorse:'山地马',pfGoat:'山羊',pfBoar:'野猪',pfDog:'山地猎犬',pfSquirrel:'赤松鼠'}))
     add(id,name,(g,rng)=>pastoralLife.animal(g,id,rng),null,true);
-  for(const [id,name] of Object.entries({pfLogs:'原木堆',pfCart:'木材运输车',pfSign:'林间路牌',pfStump:'伐木树桩',pfTent:'野外帐篷',pfHay:'晒草架',pfTrough:'饮水槽',pfMilk:'牛奶桶',pfFence:'木围栏',pfShrine:'山路小神龛'}))
+  for(const [id,name] of Object.entries({pfLogs:'原木堆',pfCart:'木材运输车',pfSign:'林间路牌',pfStump:'伐木树桩',pfTent:'野外帐篷',pfHay:'晒草架',pfTrough:'木质饮水槽',pfMilk:'牛奶桶',pfFence:'木围栏',pfShrine:'山间小神龛'}))
     add(id,name,(g,rng)=>pastoralLife.prop(g,id,rng));
-  return {ids,labels,woods};
+  const plateauAssets=new Set(['pfMeadow','pfSpruces','pfLarches','pfFlowers','pfFarm','pfLookout',
+    'pfSpruce','pfLarch','pfHorse','pfSign','pfShrine','pfBeeches']);
+  return {ids,labels,woods,plateauAssets};
 })();
 
-// Village and forest share one shallow stream. The mill anchor is in the water.
+// A hanging lake drains into the mill stream. Keep each building on a level shelf.
+function pastoralLevel(q,r){
+  if(r<=-4)return r===-5&&q!==-2?5:4;
+  if(r===-3)return q>=-4&&q<=-3?4:3;
+  if(r===-2)return q===-4?4:q>=-2&&q<=0?2:3;
+  if(r===-1)return q<=-4?3:2;
+  if(r<=1)return q>=4?1:2;
+  if(r===2)return 2;
+  if(q<=-1)return r===5?4:3;
+  return Math.min(4,2+Math.floor((r-2+Math.max(0,q-3))/2));
+}
 function pastoralDistrict(){
   const data=[],rng=randomSource(631),plots=new Map();
   for(let r=-5;r<=5;r++)for(let q=-6;q<=6;q++){
@@ -92,16 +107,22 @@ function pastoralDistrict(){
     const type=r===0?'river':forest?roll<.49?'pfSpruces':roll<.77?'pfLarches':'pfBeeches':
       r>=3&&q<=-1?'pfPasture':r<0&&q<-2?'pfLogging':roll<.38?'pfFlowers':'pfMeadow';
     const base=tile(q,r,type);
+    base.altitude=pastoralLevel(q,r);
     if(!r)base.ground={type:'pfMeadow',rot:0};
     plots.set(hexKey(base),base);data.push(base);
   }
   function put(q,r,type,rot=0){
     const obj=tile(q,r,type,rot);data.push(obj);
     if(footprints[type])for(const c of occupied(obj)){
-      const b=plots.get(hexKey(c));if(b.type!=='river')b.type='pfClearing';
+      const b=plots.get(hexKey(c));if(b.type!=='river')b.type=type==='pfFalls'?'pfMeadow':'pfClearing';
     }
   }
-  plots.get('-3,-3').type='pfFlowers';
+  for(const [q,r] of [[-3,-3],[-4,-3],[-4,-2],[-4,-1]]){
+    Object.assign(plots.get(q+','+r),{type:r===-1?'river':'lake',ground:{type:'pfMeadow',rot:0}});
+  }
+  for(const q of [-4,-3,-1,2,3]){
+    plots.get(q+',-5').type='greenRange';
+  }
   plots.get('-2,-3').type='pfClearing';
   plots.get('1,-3').type='pfFlowers';
   plots.get('2,-3').type='pfMeadow';
@@ -111,7 +132,7 @@ function pastoralDistrict(){
     put(q,r,'pfSpruce');
   }
   put(-3,-4,'pfFalls');put(2,-4,'pfManor');put(5,-4,'pfLookout');
-  put(-2,0,'pfSawmill');put(-5,-1,'pfYard');put(-5,-3,'pfOffice');
+  put(-2,0,'pfSawmill');put(-6,-1,'pfYard');put(-6,-3,'pfOffice');
   put(3,-2,'pfGlade');put(5,-1,'pfBoulder');
   put(-5,1,'pfSpring');put(-3,2,'pfBarn');put(2,1,'pfDairy');
   put(4,1,'pfFarm');put(2,3,'pfInn');put(5,3,'pfChapel');
@@ -121,7 +142,7 @@ function pastoralDistrict(){
   for(let q=1;q<=5;q++)data.push(makePath(q,2,'dirt'));
   put(-3,-1,'pfCart');put(-3,-2,'pfLogs');put(0,-4,'pfHart');
   put(1,1,'pfTrough');put(1,3,'pfSign');put(3,1,'pfMilk');put(4,4,'pfShrine');
-  put(-2,3,'pfCow');put(-4,3,'pfCow');put(-3,4,'pfHay');put(-1,4,'pfGoat');
+  put(-2,4,'pfHorse');put(-2,3,'pfCow');put(-4,3,'pfCow');put(-3,4,'pfHay');put(-1,4,'pfGoat');
   put(2,4,'pfDog');put(-5,-2,'pfStump');put(5,-3,'pfBoar');
   put(-2,1,'pfTent');put(-3,1,'pfLarch');put(4,-1,'pfBeech');
   return data;

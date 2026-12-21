@@ -6,9 +6,7 @@ const treasurePack=(()=>{
     ids.add(id);
     catalog[id]=name;
     if(cells)footprints[id]=cells;
-    const model=new THREE.Group();
-    make(model,randomSource(7));
-    library[id]=model;
+    assets.build(id,make);
   }
   waters.push('sea');
   terrain.push('sea');

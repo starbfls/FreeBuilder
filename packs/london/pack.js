@@ -213,15 +213,15 @@ const londonPack=(()=>{
   const ids=new Set();
   const labels={};
   function add(id,name,make,scale=1,cells=null,kind='prop'){
-    const model=new THREE.Group();
-    const content=group(model,cells===pair?width/2:0,0,0);
-    content.scale.setScalar(scale);
-    make(content);
-    if(['towerBridge','northStation','bigBen','bank','chapel','pub','florist','bakery','bookshop','tea','guardhouse'].includes(id)){
-      londonFinish.detail(id,content);
-      londonFinish.bake(model);
-    }
-    library[id]=model;
+    assets.build(id,model=>{
+      const content=group(model,cells===pair?width/2:0,0,0);
+      content.scale.setScalar(scale);
+      make(content);
+      if(['towerBridge','northStation','bigBen','bank','chapel','pub','florist','bakery','bookshop','tea','guardhouse'].includes(id)){
+        londonFinish.detail(id,content);
+        londonFinish.bake(model);
+      }
+    });
     catalog[id]=name;
     ids.add(id);
     if(cells)footprints[id]=cells;
@@ -248,11 +248,11 @@ const londonPack=(()=>{
   add('towerBridge','塔桥 · 3格',p=>londonBridge.build(p,p,1.46),1.46,triple);
   add('northStation','北岸站 · 3格',northStation,1,triple);
   // Retain the old footprint for previously saved, tightly packed streets.
-  library.station=new THREE.Group();
-  const old=group(library.station,width/2,0,0);
-  old.scale.setScalar(1.54);
-  station(old);
-  londonFinish.bake(library.station);
+  assets.build('station',g=>{
+    const old=group(g,width/2,0,0);
+    old.scale.setScalar(1.54);
+    station(old);londonFinish.bake(g);
+  });
   footprints.station=pair;
   add('bigBen','大本钟 · 2格',bigBen,.98,pair);
   add('bank','银行 · 2格',bank,1.48,pair);
@@ -264,8 +264,8 @@ const londonPack=(()=>{
   add('tea','茶室',p=>londonStreet.shop(group(p,0,0,1.02),0,1.8,2.91,0xc69457,0x593935,'TEA ROOM'),1.54,one);
   londonRows.register(ids,labels);
   function londonAsset(id,name,make,cells){
-    const g=new THREE.Group();make(g);londonFinish.bake(g);
-    library[id]=g;catalog[id]=name;ids.add(id);
+    assets.build(id,g=>{make(g);londonFinish.bake(g)});
+    catalog[id]=name;ids.add(id);
     if(cells)footprints[id]=cells;
   }
   const capital=londonCapital,quad=[...pair,[0,1],[1,1]];

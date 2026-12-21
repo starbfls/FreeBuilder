@@ -24,8 +24,26 @@ function tree(parent, x, z, height, rng = randomSource(3)) {
     const t = n/(count-1);
     const y = height * (base + (.62-base)*t);
     const h = height * (.38 + (.5-rng())*.08);
-    const crown = round(trunk, palette[Math.round(t*2)], 0, y+h/2, 0,
-      radius*(1-.46*t), h, n===count-1 ? 0 : radius*.09, 7+shape);
+    // Draw the same random numbers as before so existing forests keep their layout.
+    const r=radius*(1-.46*t),countTips=7+shape;
+    const detail=randomSource(Math.floor(height*1291)+n*31+shape);
+    const points=[],rim=[];
+    for(let j=0;j<countTips;j++){
+      const angle=Math.PI*2*j/countTips;
+      const point=(a,d,y)=>[Math.cos(a)*d,y,Math.sin(a)*d];
+      const valley=point(angle,r*(.62+detail()*.13),h*(detail()*.08-.39));
+      const tip=point(angle+Math.PI/countTips,r*(.92+detail()*.19),-h*(.47+detail()*.14));
+      rim.push(valley,tip);
+    }
+    const peak=[r*.035,h*.5,0],basePoint=[0,-h*.29,0];
+    for(let j=0;j<rim.length;j++){
+      const a=rim[j],b=rim[(j+1)%rim.length];
+      points.push(...peak,...b,...a,...basePoint,...a,...b);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+    geo.computeVertexNormals();
+    const crown=mesh(trunk,geo,palette[Math.round(t*2)],0,y+h/2,0);
     crown.rotation.y = rng();
   }
 }
@@ -46,7 +64,7 @@ function forest(parent, seed) {
 }
 
 const streams = ['river','bend','bridge'];
-const variants = new Map();
+const variants = new assets.Pool('variants',224);
 // Tree species share size variation and a persistent seed by default.
 const treeSpecies=new Map();
 const variedPlots=new Map();
@@ -75,7 +93,7 @@ function variantFor(i){
 function modelFor(i) {
   if (!treeSpecies.has(i.type)&&!variedPlots.has(i.type)&&!['forest',...streams].includes(i.type)) return library[i.type];
   const seed=variantFor(i);
-  const key = i.type + seed;
+  const key = i.type + ':' + seed;
   if (!variants.has(key)) {
     const model = new THREE.Group();
     const build=treeSpecies.get(i.type)||variedPlots.get(i.type);

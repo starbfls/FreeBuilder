@@ -5,7 +5,7 @@ function pineGoods(){
     if(building)footprints[id]=[[0,0]];
     const build=(g,rng)=>{make(g,rng);batchScenery(g)};
     if(!building)registerProp(id,build);
-    library[id]=new THREE.Group();build(library[id],randomSource(7));
+    assets.build(id,build);
   }
   add('redBarn','干草谷仓',g=>{
     box(g,0x893428,0,1.52,0,4.76,3.04,3.76);

@@ -46,6 +46,7 @@ const pastoralForest=(()=>{
       }
     }
     const geo=new THREE.BufferGeometry();
+    geo.userData.needleFaces=larch?2:3;
     geo.setAttribute('position',new THREE.Float32BufferAttribute(pts,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
     // batchScenery merges solid parts separately, retain needle colours.

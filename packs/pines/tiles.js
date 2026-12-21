@@ -60,11 +60,11 @@ function buildTerrain(p,type,seed=0){
 // All copies share geometry and materials.
 const library = {};
 for(const type of Object.keys(catalog)){
-  const model = new THREE.Group();
-  if(waters.includes(type)) model.add(waterModel({type,q:0,r:0,rot:0},new Map()).clone());
-  else if(terrain.includes(type)) buildTerrain(model,type);
-  else makers[type](model);
-  library[type]=model;
+  assets.build(type,model=>{
+    if(waters.includes(type))model.add(waterModel({type,q:0,r:0,rot:0},new Map()).clone());
+    else if(terrain.includes(type))buildTerrain(model,type);
+    else makers[type](model);
+  });
 }
 
 

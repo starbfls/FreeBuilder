@@ -23,7 +23,7 @@ const briarFields=(()=>{
     round(p,grass,0,-.1,0,4,.2,4,6);
   }
   const axes=directions.map(([q,r])=>[q+r/2,r*6/width]);
-  const cache=new Map();
+  const cache=new assets.Pool('fields',96);
   function field(i,plan,water){
     const wheat=i.type==='wheat',veg=i.type==='vegetables';
     const dry=directions.map(([q,r])=>{

@@ -53,25 +53,45 @@ const suNature=(()=>{
       mesh(p,geo,palettes[id][i],0,0,0);
     });
   }
-  function bamboo(p,rng){
-    for(let i=0;i<7;i++){
-      const g=group(p,rng()*1.5-.75,0,rng()*1.42-.71);
-      g.rotation.z=rng()*.35-.175;
-      g.rotation.y=rng()*6.28;
-      const h=2.22+rng()*2.57;
-      round(g,0x647335,0,h/2,0,.062,h,.031,5);
-      for(let j=1;j<=6;j++){
-        const y=h*j/6;
-        round(g,0x929747,0,y,0,.069,.056,.069,5);
-        if(j<4)continue;
-        const s=j%2?1:-1;
-        rod(g,0x52632d,[0,y,0],[s*.52,y+.26,0],.024);
-        for(let n=-2;n<=2;n++){
-          const leaf=stone(g,n?0x748b37:0x9ca747,s*.58,y+.19,n*.12,.25);
-          leaf.scale.set(1.63,.19,.41);leaf.rotation.set(0,n*.48,-s*(.24+rng()*.81));
+  // Fold each lanceolate blade along its midrib. Upright stands have
+  // longer internodes and a high crown, garden clumps fan out closer to ground.
+  function bamboo(p,rng,upright=false){
+    const tones=upright?[0x395b32,0x597c38,0x739741,0x99ac54]:[0x235b43,0x397d50,0x62a052,0x8cbb67];
+    const leaves=tones.map(()=>[]);
+    for(let i=0;i<(upright?5:7);i++){
+      const a=i*2.4,r=Math.sqrt(rng())*(upright?.7:.84);
+      const g=group(p,r*Math.cos(a),0,r*Math.sin(a));
+      g.rotation.y=-a;g.rotation.z=-(.025+rng()*(upright?.11:.26));
+      const h=upright?4.14+rng()*1.64:2.22+rng()*2.57;
+      const radius=upright?.087:.059,n=upright?10:8;
+      round(g,tones[i%2],0,h*.5,0,radius,h,radius*.46,7);
+      g.updateMatrix();
+      for(let j=1;j<=n;j++){
+        const y=h*j/n,w=radius*(1-.54*j/n);
+        round(g,upright?0xa4ad66:0x9eb872,0,y,0,w*1.27,.039,w*1.19,7);
+        if(j<n*.5)continue;
+        const angle=j*2.4+i,L=(.61+rng()*.49)*(1.36-j/n*.68);
+        const point=(u,v,z)=>[u*Math.cos(angle)-z*Math.sin(angle),y+v,u*Math.sin(angle)+z*Math.cos(angle)];
+        rod(g,tones[0],point(0,0,0),point(L,.38,0),.017);
+        for(let k=0;k<8;k++){
+          const f=.28+k*.094,side=k%2?1:-1;
+          const len=.38+rng()*.35,spread=side*(.23+rng()*.28),sag=.18+rng()*.26;
+          const blade=(t,b=0)=>{
+            const pos=point(f*L+t*len,.38*f+.13*Math.sin(Math.PI*t)-sag*t-Math.abs(b)*.032,t*spread+.074*b);
+            return new THREE.Vector3(...pos).applyMatrix4(g.matrix).toArray();
+          };
+          const base=blade(0),tip=blade(1),mid=blade(.43),left=blade(.43,-1),right=blade(.43,1);
+          const out=leaves[(i+j+k)%4];
+          for(const [a,b,c] of [[base,mid,left],[left,mid,tip],[base,right,mid],[right,tip,mid]])
+            out.push(...a,...b,...c,...c,...b,...a);
         }
       }
     }
+    leaves.forEach((v,j)=>{
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(v,3));
+      geo.computeVertexNormals();mesh(p,geo,tones[j],0,0,0);
+    });
   }
   function rock(p){
     for(let i=0;i<3;i++){

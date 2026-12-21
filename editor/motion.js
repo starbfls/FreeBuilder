@@ -1,11 +1,11 @@
 // The six half planes of the pointy hex, inset by the animal's swept radius.
 // Only the render clone moves. Saves always contain the original placement.
-function bindWildlife(root,i,phase,add){
-  const radius={snowDeer:2.55,snowHares:1.69,beachTurtle:1.65,arcticFox:1.78,snowOwl:.78,redFox:1.71,sheep:1.41,swans:2.24,suKoi:1.89,mountedKnight:1.92,crows:1.98}[i.type];
+function bindWildlife(root,i,phase,add,network){
+  const radius={snowDeer:2.55,snowHares:1.69,beachTurtle:1.65,arcticFox:1.78,snowOwl:.78,redFox:1.71,sheep:1.41,pineDucks:1.75,swans:2.24,suKoi:1.89,mountedKnight:1.92,crows:1.98}[i.type];
   if(!radius)return;
   const centrePoint=centre(i.q,i.r),limit=width/2-radius;
   const start=root.rotation.y;
-  const aquatic=i.type==='swans'||i.type==='suKoi';
+  const aquatic=i.type==='pineDucks'||i.type==='swans'||i.type==='suKoi';
   const base=network.bases.get(hexKey(i));
   const depth=aquatic&&isWater(base.type)?hydro.surface(base,network).depth:null;
   function fit(x,z){
@@ -32,14 +32,14 @@ const sceneryMotion=(()=>{
   const clock={value:0},materials=new Map(),templates=new Map();
   const woods=new Set(['alpForest','rimeWood','ancientFir','pineClearing','winterFir','birches','rowanWood','deadGrove','lostTree','forest','park','palms','jungle','oakwood','deadwood','elderOak',
     'oldMaple','oldOsmanthus','suBamboo','goldGrove','mapleGrove','silkGrove','bananaGrove','osmanthusGrove']);
-  const boats=new Set(['barge','tug','rowboat','wupeng','steamer','schooner','dinghy']);
+  const boats=new Set(['smFerry','smCanoe','smBarge','smFruit','veGondola','veRoyal','veVaporetto','veFruit','veFisher','veSail','pineBuoy','pineCanoe','egBarge','egReedBoat','egCroc','egLotus','siFerry','siSkiff','siSail','barge','tug','rowboat','wupeng','steamer','schooner','dinghy']);
   const stacks={gasWorks:[4.73,8.1,-.92],tug:[-1.16,2.56,0],hunterCabin:[-1.34,5.46,-1.11],toyLodge:[width/2-1.34,7.36,-1.11],heating:[5.51,9.74,0],keeper:[-1.51,3.98,-.65],logHome:[-1.51,3.98,-.65],office:[1.08,3.94,-.42],engine:[1.45,3.15,0],steamer:[-.49,1.48,0],
     smithy:[1.36,4.52,-.86],crofter:[1.36,4.52,-.86]};
-  const jobs=[];
   function shaderMaterial(base,mode){
     const key=mode+base.uuid;
     if(materials.has(key))return materials.get(key);
     const mat=base.clone();
+    mat.userData.instanceWind=mode==='wind'||mode==='reeds'||mode==='shioWind';
     mat.customProgramCacheKey=()=>mode;
     mat.onBeforeCompile=shader=>{
       shader.uniforms.sceneTime=clock;
@@ -48,10 +48,14 @@ const sceneryMotion=(()=>{
       shader.vertexShader=header+(sea?'attribute float shoreDistance; varying vec3 oceanPos;\n':'')+
         shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n'+(sea?
           'oceanPos=vec3(position.x,position.z,shoreDistance);':
-          `vec3 wp=(modelMatrix*vec4(position,1.)).xyz;
+          `mat4 windMatrix=modelMatrix;
+           #ifdef USE_INSTANCING
+             windMatrix=modelMatrix*instanceMatrix;
+           #endif
+           vec3 wp=(windMatrix*vec4(transformed,1.)).xyz;
            float gust=sin(sceneTime*1.35+wp.x*.44+wp.z*.24)+.36*sin(sceneTime*2.7+wp.z*.75);
-           float sway=gust*${mode==='reeds'?'smoothstep(.05,1.35,wp.y)*.112':'smoothstep(.22,4.7,wp.y)*.095'};
-           transformed+=inverse(mat3(modelMatrix))*vec3(sway,0.,sway*.46);`));
+           float sway=gust*${mode==='shioWind'?'smoothstep(.28,3.8,position.y)*.154':mode==='reeds'?'smoothstep(.05,1.35,wp.y)*.112':'smoothstep(.22,4.7,wp.y)*.095'};
+           transformed+=inverse(mat3(windMatrix))*vec3(sway,0.,sway*.46);`));
       if(sea)shader.fragmentShader=header+'varying vec3 oceanPos;\n'+
         shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
           vec2 uvSea=oceanPos.xy;
@@ -93,9 +97,9 @@ const sceneryMotion=(()=>{
     stone(g,0x21172c,0,0,0,.117).scale.set(.79,.8,1.56);
     for(const s of [-1,1])round(g,0x21172c,s*.052,.09,-.103,.042,.14,0,4);
   }
-  // One shared flake geometry and shader, instanced by the existing tile clones.
-  function flurries(root,i){
-    const cloud=effect('snowfall',root,g=>{
+  // Shared point clouds for snowfall and ground-level sand drift.
+  function flurries(root,i,dust=false){
+    const cloud=effect(dust?'sandDrift':'snowfall',root,g=>{
       const geo=new THREE.BufferGeometry(),points=[],rng=randomSource(63);
       for(let j=0;j<21;j++){
         const a=j*2.4,r=Math.sqrt(rng())*3.23;
@@ -103,26 +107,41 @@ const sceneryMotion=(()=>{
       }
       geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
       const mat=new THREE.ShaderMaterial({
-        uniforms:{time:clock},transparent:true,depthWrite:false,
+        defines:dust?{NILE_DUST:1}:{},uniforms:{time:clock},transparent:true,depthWrite:false,
         vertexShader:`
           uniform float time;
           varying float alpha;
           void main(){
             vec3 p=position;
             float seed=modelMatrix[3].x*.58+modelMatrix[3].z*.27;
+            #ifdef NILE_DUST
+            float u=fract(time*(.31+.07*sin(p.y))+p.y+seed);
+            p.x=6.6*u-3.3;
+            p.y=.19+.12*p.y+.24*sin(seed+u*5.+p.z);
+            alpha=.74*sin(3.14159*u);
+            #else
             p.y=mod(p.y+seed-time*(.46+.05*p.x),10.);
             p.x+=.21*sin(time+seed+p.y);
+            alpha=.73*smoothstep(0.,1.,p.y)*(1.-smoothstep(8.,10.,p.y));
+            #endif
             gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
             gl_PointSize=clamp(42.*projectionMatrix[1][1],1.2,3.8);
-            alpha=.73*smoothstep(0.,1.,p.y)*(1.-smoothstep(8.,10.,p.y));
           }`,
         fragmentShader:`
           varying float alpha;
-          void main(){gl_FragColor=vec4(1.,1.,1.,alpha*(1.-smoothstep(.2,.5,length(gl_PointCoord-.5))));}`
+          void main(){
+            #ifdef NILE_DUST
+            vec3 tint=vec3(1.,.87,.52);
+            #else
+            vec3 tint=vec3(1.);
+            #endif
+            gl_FragColor=vec4(tint,alpha*(1.-smoothstep(.2,.5,length(gl_PointCoord-.5))));}`
       });
+
       g.add(new THREE.Points(geo,mat));
     });
-    cloud.name='winterFlurries';
+    cloud.name=dust?'sandDrift':'winterFlurries';
+    if(dust)cloud.rotation.y=-i.rot*step;
   }
   function special(root,type,phase,add){
     if(type==='apiary'){
@@ -194,12 +213,59 @@ const sceneryMotion=(()=>{
       }));
     }
   }
-  function bind(root,i,n){
+  const shioWind=new Set(['vePine','veCypress','veGarden','veMarsh','egPalm','egPapyrus','egRush','egFarm','egPalms','siWood','siBamboo','siGrove','siCape','siReeds','siPine','siRedpine',
+    'siCedar','siCypress','siCherry','siWillow','siMaple','siGreen','siWisteria','siBambooClump','siGrass','siFern','siHydrangea','siSacred']);
+  // One shared mesh per canopy type. Keep petals outside the pickable model.
+  function blossomDrift(root,type){
+    const grove=type==='siGrove',sacred=type==='siSacred';
+    if(grove&&!root.children.some(c=>c.isGroup))return;
+    const spray=effect('petals-'+type,root,p=>{
+      const pos=[],seeds=[],count=sacred?30:grove?18:10;
+      for(let j=0;j<count;j++){
+        const a=j*2.4,r=(grove?2.36:sacred?4.3:1.75)*Math.sqrt((j+.5)/count);
+        const x=Math.cos(a)*r,z=Math.sin(a)*r;
+        const y=(sacred?6.6:3.26)+.55*Math.cos(a);
+        for(const [u,v] of [[0,-1],[.75,.4],[0,1],[0,-1],[0,1],[-.75,.4]]){
+          pos.push(x,y,z);seeds.push(u,v,j*.618);
+        }
+      }
+      const geo=new THREE.BufferGeometry();
+      geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+      geo.setAttribute('seed',new THREE.Float32BufferAttribute(seeds,3));
+      geo.boundingSphere=new THREE.Sphere(new THREE.Vector3(0,3,0),9);
+      const mat=new THREE.ShaderMaterial({
+        uniforms:{sceneTime:clock},side:THREE.DoubleSide,
+        vertexShader:`attribute vec3 seed;
+          uniform float sceneTime;
+          void main(){
+            float a=seed.z*6.283+modelMatrix[3].x*.19+modelMatrix[3].z*.14;
+            float t=sceneTime*(.125+.042*fract(seed.z*7.))+a;
+            float f=fract(t),spin=t*15.;
+            vec3 p=position;
+            p.y*=1.-f;
+            p.x+=1.38*f-.47+.43*sin(spin*.56);
+            p.z+=.45*cos(spin*.74);
+            float size=.106*smoothstep(0.,.11,f)*(1.-smoothstep(.85,1.,f));
+            vec2 uv=seed.xy*vec2(.65+.35*sin(spin),1.);
+            vec4 mv=modelViewMatrix*vec4(p,1.);
+            mv.xy+=size*mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*uv;
+            gl_Position=projectionMatrix*mv;
+          }`,
+        fragmentShader:`void main(){gl_FragColor=vec4(1.,.72,.81,1.);}`
+      });
+      const m=new THREE.Mesh(geo,mat);m.name='shioPetals';p.add(m);
+    });
+    if(sacred)spray.position.set(width/2,0,1.47);
+  }
+  function bind(root,i,n,plan=network){
     const type=i.type,phase=(Math.abs(i.q*73+i.r*29+n*7)%41)*.153;
-    const add=fn=>jobs.push({fn,n});
+    const jobs=[],add=fn=>jobs.push(fn);
     const snowTile=Object.hasOwn(frost.colors,type);
     if(snowTile)flurries(root,i);
-    const wind=['pfSpruces','pfLarches','pfBeeches','pfLarch','pfBeech','pfSpruce','pfAncient'].includes(type)||treeSpecies.has(type)||woods.has(type)||type==='reedBed';
+    const dust=type==='egSand'||type==='egDune';
+    if(dust)flurries(root,i,true);
+    const breeze=shioWind.has(type);
+    const wind=breeze||siamPack.wind.has(type)||['pfSpruces','pfLarches','pfBeeches','pfLarch','pfBeech','pfSpruce','pfAncient'].includes(type)||treeSpecies.has(type)||woods.has(type)||type==='reedBed';
     if(boats.has(type)||type==='lilies'){
       const y=root.position.y;
       add(t=>{
@@ -208,21 +274,51 @@ const sceneryMotion=(()=>{
         root.rotation.x=.034*Math.sin(t*1.81+phase);
       });
     }
+    if(type==='siKoi'){
+      const start=root.rotation.y;add(t=>root.rotation.y=start-.49*t-.14*Math.sin(t+phase));
+    }
     let part=0;
     root.traverse(m=>{
-      if(m.isMesh&&m.material!==snowSurface.mat&&(wind||m.geometry.attributes.shoreDistance)){
-        m.material=shaderMaterial(m.material,wind?(type==='reedBed'?'reeds':'wind'):'sea');
+      // Wind must never replace the cliff shader or move the elevated tile base.
+      const sway=wind&&!(breeze&&isTile(i)&&m.parent===root)&&!m.userData.bakedSurface&&!(isTile(i)&&m.parent===root&&root.children.indexOf(m)<3);
+      if(m.isMesh&&m.material!==snowSurface.mat&&(sway||m.geometry.attributes.shoreDistance)){
+        m.material=shaderMaterial(m.material,breeze?'shioWind':wind?(type==='reedBed'?'reeds':'wind'):'sea');
       }
       const mode=m.userData.motion;
       if(!mode)return;
       const a=phase+part++*1.41,base=m.rotation.clone();
+      if(mode==='veCloth'||mode==='veOar')add(t=>m.rotation.x=base.x+.29*Math.sin(1.81*t+a));
+      if(mode==='vePeck')add(t=>m.rotation.z=base.z-1.16*Math.max(0,Math.sin(t*2.7+a))**4);
+      if(mode==='smTrunk')add(t=>{m.rotation.z=base.z+.32*Math.sin(t*1.52+a);m.rotation.x=base.x-.29*Math.sin(t*1.17+a)});
+      if(mode==='smEar')add(t=>m.rotation.y=base.y+Math.sign(m.position.x)*.34*Math.sin(2.56*t+phase));
+      if(mode==='smBird')add(t=>m.rotation.x=base.x+1.41*Math.max(0,Math.sin(.96*t+a))**3);
+      if(mode==='smApe')add(t=>m.rotation.z=base.z+.37*Math.sin(t*1.86+a));
+      if(mode==='smPlume')add(t=>{const f=.5+.5*Math.sin(t*.72+a);m.scale.x=.22+.78*f;m.rotation.x=base.x-1.12*(1-f)});
+      if(mode==='smFlow'){
+        const {y,z}=m.position;
+        add(t=>{const u=(t*1.22+a)%1;m.position.y=y-5.91*u;m.position.z=z+2.29*u});
+      }
+      if(mode==='egLever'||mode==='egCamel')add(t=>m.rotation.z=base.z+.26*Math.sin(t*1.41+a));
+      if(mode==='siMist'){
+        const {x,z}=m.position;
+        add(t=>{
+          const u=(t*.36+a)%1;
+          m.position.set(x+.17*Math.sin(a+u*3),.69+u*1.35,z+.14*u);
+          m.scale.setScalar(Math.sin(Math.PI*u)*1.32);
+        });
+      }
+      if(mode==='siTail')add(t=>m.rotation.y=base.y+.37*Math.sin(2.4*t+a));
+      if(mode==='siHead')add(t=>{
+        m.rotation.y=base.y+.39*Math.sin(t*1.35+a);
+        m.rotation.z=base.z-.43*Math.max(0,Math.sin(.83*t+a))**4;
+      });
+      if(mode==='siFire'){
+        const {x,y,z}=m.position;
+        add(t=>m.position.set(x+.28*Math.sin(t+a),y+.29*Math.sin(t*1.4+a),z+.25*Math.cos(.82*t+a)));
+      }
       if(mode==='pfWheel')add(t=>m.rotation.z=base.z+t*.53);
       if(mode==='pfGraze')add(t=>m.rotation.z=base.z-.81*Math.max(0,Math.sin(.78*t+a)));
       if(mode==='pfRainbow')add((t,h)=>m.visible=pastoralWater.daylight(h));
-      if(mode==='pfMist'){
-        const x=m.position.x;
-        add(t=>{const f=(t*.42+a)%1;m.position.y=.32+f*2.35;m.position.x=x+.34*Math.sin(t+a);m.scale.setScalar(Math.sin(Math.PI*f))});
-      }
       if(mode==='pfFlow'){
         const {y,h,z}=m.userData;
         add(t=>{
@@ -274,21 +370,16 @@ const sceneryMotion=(()=>{
       if(mode==='flame')add(t=>m.scale.y=.98+.16*Math.sin(t*9+a)+.09*Math.cos(t*14+a));
       if(mode==='minute'||mode==='hour')add((t,h)=>m.rotation.z=-Math.PI*2*h/(mode==='minute'?1:12));
     });
-    bindWildlife(root,i,phase,add);
+    if(['siCherry','siWillow','siSacred','siGrove'].includes(type))blossomDrift(root,type);
+    bindWildlife(root,i,phase,add,plan);
     special(root,type,phase,add);
-    return wind||snowTile||type==='sea';
-  }
-  function reset(){jobs.length=0}
-  function sync(){
-    jobs.length=0;
-    let shader=false;
-    items.forEach((i,n)=>{if(bind(world.children[n],i,n))shader=true});
-    return shader||jobs.length>0;
+    return {jobs,shader:dust||wind||snowTile||type==='sea'};
   }
   function tick(t){
     clock.value=t;
+    pastoralWater.fallsTime.value=t;
     const now=new Date(),h=now.getHours()+now.getMinutes()/60+now.getSeconds()/3600;
-    for(const {fn,n} of jobs)if(n!==selected)fn(t,h);
+    return h;
   }
-  return {sync,tick,reset};
+  return {bind,tick};
 })();

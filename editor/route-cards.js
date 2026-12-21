@@ -10,25 +10,14 @@ function renderRouteCards(){
   heading.textContent='道路与铁路';
   $('list').insertBefore(heading,anchor);
   for(const [surface,name] of Object.entries(surfaces)){
-    const sample=new THREE.Group();
-    const i=makePath(0,0,surface);
-    const ports=forms.straight;
-    const widths=Object.fromEntries(ports.map(d=>[d,pavement[surface]]));
-    const base=library.grass.clone();
-    base.remove(...base.children.slice(3));
-    sample.add(base,routeModel({i,ports,widths,bridge:false}).clone());
-    scene.add(sample);
-    focus.set(0,.1,0);span=8.1;
-    draw();
     const card=document.createElement('button');
     card.dataset.group='routes';
-    card.dataset.source=surface==='suPath'?'gusu':'shared';
+    card.dataset.source=surface.startsWith('si')?'shio':surface==='suPath'?'gusu':'shared';
     card.dataset.surface=surface;
-    card.innerHTML='<img alt="" src="'+canvas.toDataURL()+'">'+name;
+    paletteIcons.card(card,'route-'+surface,name);
     card.onclick=()=>selectSurface(surface);
     routeCards.set(surface,card);
-    $('list').insertBefore(card,surface==='suPath'?buttons.rainGarden.previousElementSibling:anchor);
-    scene.remove(sample);
+    $('list').insertBefore(card,surface.startsWith('si')?buttons.siTorii:surface==='suPath'?buttons.rainGarden.previousElementSibling:anchor);
   }
 }
 function selectSurface(surface){

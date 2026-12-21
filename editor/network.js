@@ -1,11 +1,11 @@
 // Infrastructure is stored separately from terrain. Bridge geometry is derived.
-const surfaces={suPath:'青苔石径',dirt:'泥土路',stone:'石板路',cobble:'鹅卵石路',asphalt:'城市马路',board:'木栈道',ledge:'悬崖栈道',snow:'雪地小径',rail:'铁路',tram:'有轨街道'};
+const surfaces={siStone:'城下石畳',siSteps:'山间石阶',siInari:'千本鸟居',suPath:'青苔石径',dirt:'泥土路',stone:'石板路',cobble:'鹅卵石路',asphalt:'城市马路',board:'木栈道',ledge:'悬崖栈道',snow:'雪地小径',rail:'铁路',tram:'有轨街道'};
 const forms={auto:null,straight:[0,3],bend:[0,2],tight:[0,1],fork:[0,2,4],tee:[0,2,3],cross:[0,1,3,4],circle:[0,1,2,3,4,5],end:[0]};
 const styles={auto:'随路面',wood:'木桥',stone:'石桥',steel:'钢桁架桥'};
 const oldRoutes={road:'stone',turn:'stone',avenue:'asphalt',avenueTurn:'asphalt',tracks:'rail',trackTurn:'rail',tram:'tram',bridge:'stone'};
 const routeItem=i=>i?.type==='path';
 const rails=s=>s==='rail'||s==='tram';
-const pavement={suPath:.79,dirt:.85,stone:.91,cobble:1.19,asphalt:londonBridge.avenueHalf,board:.88,ledge:.63,snow:.92,rail:1.18,tram:1.52};
+const pavement={siStone:1.04,siSteps:.89,siInari:.93,suPath:.79,dirt:.85,stone:.91,cobble:1.19,asphalt:londonBridge.avenueHalf,board:.88,ledge:.63,snow:.92,rail:1.18,tram:1.52};
 const pathsAtWater=['river','bend','wide','canal'];
 const landmarkWater=['lake','openWater','sea'];
 const pathNames={auto:'自动连接',straight:'直线',bend:'缓弯',tight:'急弯',fork:'三岔',tee:'T 形',cross:'交叉',circle:'环岛',end:'尽头'};
@@ -35,8 +35,8 @@ function bridgeKind(i){
   return ['suPath','stone','asphalt','cobble'].includes(i.surface)?'stone':'wood';
 }
 function planRoads(data){
-  const bases=new Map(), routes=new Map(), sockets=new Map(), blocked=new Set();
-  const paths=[];
+  const bases=new Map(data.filter(isTile).map(i=>[hexKey(i),i])), routes=new Map(), sockets=new Map(), blocked=new Set();
+  const paths=[],pads=new Map(),owners=new Map();
   function layer(key,surface){
     const main=routes.get(key);
     return main?.crossing&&!rails(surface)?main.crossing:main;
@@ -44,7 +44,6 @@ function planRoads(data){
   const fail=error=>({error,bases,routes});
   for(const i of data){
     const key=hexKey(i);
-    if(isTile(i))bases.set(key,i);
     if(routeItem(i)){
       if(!Object.hasOwn(surfaces,i.surface)||!Object.hasOwn(forms,i.shape)||!Object.hasOwn(styles,i.style)||
         i.x!==0||i.z!==0)return fail('道路配置无效或同格重复');
@@ -60,11 +59,24 @@ function planRoads(data){
         routes.set(key,track);
       }
     }
+    if(footprints[i.type])for(const c of occupied(i))owners.set(hexKey(c),i);
     if(footprints[i.type]&&!railVehicles.has(i.type)&&!roadVehicles.has(i.type)){
-      for(const c of occupied(i))blocked.add(hexKey(c));
+      occupied(i).forEach((c,j)=>{
+        const id=hexKey(c),base=bases.get(id);
+        blocked.add(id);
+        if(shioTown.profiles[i.type]&&alpineTerrain.levels[base?.type])
+          pads.set(id,shioTown.pad(base,i.type,j));
+      });
+      if(i.type==='veStation'){
+        for(const d of [i.rot,mod6(i.rot+3)]){
+          const [q,r]=directions[d];
+          sockets.set((i.q+2*q)+','+(i.r+2*r)+':'+mod6(d+3),d===i.rot?'closed':'rail');
+        }
+      }
       if(i.type==='summitTerminus'){
         const entry=mod6(i.rot+3);
-        for(let d=0;d<6;d++)sockets.set(neighbour(i,d)+':'+mod6(d+3),d===entry?'rail':'closed');
+        for(let d=0;d<6;d++)sockets.set(neighbour(i,d)+':'+mod6(d+3),d===entry?'rail':
+          d===mod6(i.rot+1)&&relief.level(bases.get(neighbour(i,d)))===relief.level(bases.get(hexKey(i)))?'dirt':'closed');
       }
       if(['christmasStation','winterStation','jiangnanStation','northStation','highlandStation','moonBridge','towerBridge'].includes(i.type)){
         for(const d of [mod6(i.rot),mod6(i.rot+3)]){
@@ -81,9 +93,12 @@ function planRoads(data){
     const high=relief.level(bases.get(key));
     if(!high||p.i.surface==='ledge'||p.crossing)continue;
     for(const d of [0,1,2]){
+      // Fixed routes must face the span. Auto ports are resolved after deck heights.
+      if(p.ports&&!p.ports.includes(d))continue;
       const low=[];
       let t=routes.get(neighbour(p.i,d));
       while(t&&rails(t.i.surface)===rails(p.i.surface)&&!t.crossing&&t.i.surface!=='ledge'){
+        if(t.ports&&!t.ports.includes(d+3))break;
         const id=hexKey(t.i),base=bases.get(id);
         if(!base||alpineTerrain.levels[base.type]&&relief.level(base)<high)break;
         if(relief.level(base)>=high){
@@ -91,6 +106,7 @@ function planRoads(data){
             for(const k of low)decks.set(k,high);
           break;
         }
+        if(t.ports&&(t.ports.length!==2||!t.ports.includes(d)))break;
         low.push(id);t=routes.get(neighbour(t.i,d));
       }
     }
@@ -104,7 +120,9 @@ function planRoads(data){
     if(landforms.field(base))return fail('请沿梯田边缘铺路');
     if(alpineTerrain.levels[base.type]&&i.surface!=='rail')return fail('请在山脚或河谷铺路');
     if(blocked.has(key))return fail('建筑占用了这一格，请从建筑外侧接路');
-    if(landmarkWater.includes(base.type))return fail('湖泊、海水和纯水面请使用独立地标桥');
+    if(base.type==='sea'&&i.surface==='rail'){
+      plan.lift=1.5;plan.style='masonry';
+    }else if(landmarkWater.includes(base.type))return fail('湖泊、海水和纯水面请使用独立地标桥');
     const river=hydro.get(key)?.ports||[];
     if(river.length>2)return fail('汇流处请留给水系，桥梁可放在相邻河段');
     if(!plan.ports){
@@ -127,7 +145,7 @@ function planRoads(data){
       plan.isolated=!links.length;
       const d=links[0]??[0,1,2,3,4,5].map(n=>mod6(i.rot+n)).find(n=>!river.includes(n)&&!river.includes(mod6(n+3)));
       const opposite=mod6(d+3);
-      const closed=n=>sockets.get(key+':'+n)==='closed';
+      const closed=n=>['closed','dirt'].includes(sockets.get(key+':'+n));
       plan.ports=links.length>=2?links:[d,river.includes(opposite)?mod6(opposite+1):opposite];
       if(!river.length&&plan.ports.some(steep)){
         const axis=[0,1,2].find(n=>!steep(n)&&!steep(n+3));
@@ -141,6 +159,7 @@ function planRoads(data){
         else return fail('终点站只从长轨一端接入');
       }
     }
+    if(base.type==='sea'&&(plan.ports.length!==2||mod6(plan.ports[0]-plan.ports[1])!==3||plan.crossing))return fail('跨海铁路需直线连续铺设');
     if(river.length){
       if(plan.ports.some(d=>river.includes(d)))return fail('道路与水流重合，请从河道两侧横跨');
       if(plan.ports.length!==2)return fail('河道上仅支持两端贯通的道路，请将路口移到岸上');
@@ -190,5 +209,5 @@ function planRoads(data){
   const oaks=new Set(data.filter(i=>i.type==='elderOak').map(hexKey));
   const stationAxes=new Map(data.filter(i=>['summitTerminus','northStation','christmasStation','highlandStation','jiangnanStation'].includes(i.type))
     .flatMap(i=>occupied(i).map(c=>[hexKey(c),i.rot])));
-  return {bases,routes,hydro,oaks,rows:buildingRows.index(data),...mountains,stationAxes,error:''};
+  return {bases,routes,hydro,oaks,pads,blocked,owners,rows:buildingRows.index(data),...mountains,stationAxes,error:''};
 }

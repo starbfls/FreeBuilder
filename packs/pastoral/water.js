@@ -115,51 +115,191 @@ const pastoralWater=(()=>{
       rod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),finish.sub(start).normalize());
     }
   }
+  // Local coordinates keep both front mouths aligned when a district rotates.
+  const pools=new Map();
+  function basinGeometry(radii){
+    const key=radii.join(',');
+    if(pools.has(key))return pools.get(key);
+    const axes=directions.map(([q,r])=>[q+r/2,r*6/width]);
+    const geo=waterGrid(axes,(x,z)=>{
+      let depth=1.77-Math.hypot(x*.65,z-1.11)+.09*Math.sin(x*3+z);
+      for(const [d,radius] of radii.entries()){
+        const [u,v]=axes[d+4],a=width/2-x*u-z*v;
+        const mouth=radius-Math.abs(x*v-z*u);
+        if(radius)depth=Math.max(depth,mouth-Math.max(0,a-1.28));
+        depth=THREE.MathUtils.lerp(radius?mouth:-.42,depth,THREE.MathUtils.smoothstep(a,0,.62));
+      }
+      return [depth<-.35?-.035:shoreHeight(depth),shoreColor(depth)];
+    });
+    pools.set(key,geo);
+    return geo;
+  }
+  function fitBasin(g,i,plan){
+    const pool=g.getObjectByName('plungePool');
+    if(!pool)return;
+    const mouths=alpineTerrain.connections(i,plan.bases);
+    pool.geometry=basinGeometry([4,5].map(d=>mouths.find(o=>o.target===neighbour(i,i.rot+d))?.radius||0));
+  }
+  // Continuous fluted buttresses with tilted sediment bands and grassy shelves.
+  const crag=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true});
+  function spur(g,x,z,w,d,h,lean,rng){
+    const vertices=[],colors=[],faces=[],count=11;
+    const ribs=Array.from({length:count},()=>.79+rng()*.41);
+    const rings=[[0,1.14,0x53594f],[.27,1,0x686b60],[.32,.93,0x79796a],
+      [.56,.89,0x77776b],[.6,.81,0x62685f],[.86,.8,0x88877b],[.93,.75,0x999384],
+      [.96,.74,0x586938],[1,.64,0x80944a],[1,0,0x8c9a52]];
+    rings.forEach(([t,r,c],j)=>{
+      for(let n=0;n<count;n++){
+        const a=n*Math.PI*2/count,f=r*ribs[n]*(1+.045*Math.sin(j+a*2));
+        vertices.push(x+lean*t+w*f*Math.cos(a),t*h+.59*f*Math.sin(a+.7+x)+.15*f*Math.cos(3*a),z+d*f*Math.sin(a)-.45*t);
+        colors.push(...new THREE.Color(c).multiplyScalar(.92+.08*Math.cos(a*3)).toArray());
+        if(j){
+          const k=j*count+n,b=j*count+(n+1)%count;
+          faces.push(k-count,k,b-count,b-count,k,b);
+        }
+      }
+    });
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geo.setIndex(faces);geo.computeVertexNormals();
+    const out=new THREE.Mesh(geo,crag);out.castShadow=out.receiveShadow=true;g.add(out);
+  }
+  // The mesh follows flight time rather than height. Equal UV steps accelerate
+  // under gravity and the foam strands stretch as they approach the pool.
+  const fallsTime={value:0};
+  function curtain(g,x,w,h,reach,seed){
+    const geo=new THREE.PlaneGeometry(1,1,36,32);
+    const {position,uv}=geo.attributes;
+    for(let n=0;n<position.count;n++){
+      const u=uv.getX(n)*2-1,t=1-uv.getY(n);
+      const rib=Math.sin(11*u+seed)+.5*Math.sin(28*u+3*t);
+      const spread=1-.12*Math.sin(t*3.14)+.24*t**4;
+      position.setXYZ(n,x+u*w*.5*spread+.15*t*Math.sin(seed+t*4),
+        .042+h*(1-t*t),-.47+reach*t+.12*rib+.36*t*(1-u*u));
+    }
+    const mat=new THREE.ShaderMaterial({
+      uniforms:{time:fallsTime,seed:{value:seed}},transparent:true,side:THREE.DoubleSide,depthWrite:false,
+      vertexShader:`
+        uniform float time,seed;
+        varying vec2 flow;
+        void main(){
+          flow=vec2(uv.x,1.-uv.y);
+          vec3 p=position;
+          float wave=sin(14.*flow.y-10.*time+seed+flow.x*5.);
+          p.z+=flow.y*.11*wave;
+          p.x+=.066*flow.y*sin(23.*flow.y-15.*time+seed);
+          gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+        }`,
+      fragmentShader:`
+        varying vec2 flow;
+        uniform float time,seed;
+        float hash(vec2 p){return fract(sin(dot(mod(p,512.),vec2(47.3,91.7)))*1642.33);}
+        float noise(vec2 p){
+          vec2 b=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+          return mix(mix(hash(b),hash(b+vec2(1,0)),f.x),
+            mix(hash(b+vec2(0,1)),hash(b+1.),f.x),f.y);
+        }
+        void main(){
+          float t=flow.y;
+          float x=flow.x+.014*sin(12.*t-5.*time+seed);
+          vec2 q=vec2(x*19.+seed,(t-time*.67)*9.);
+          float ribbons=noise(q*vec2(.52,.38));
+          float foam=.55*noise(q*vec2(2.7,.74))+.45*noise(q*vec2(5.,2.2));
+          float froth=smoothstep(.43,.92,foam*.75+ribbons*.38+.21*t*t);
+          vec3 tint=mix(vec3(.26,.59,.63),vec3(.69,.91,.9),ribbons+.28*t);
+          tint=mix(tint,vec3(.96,1.,1.),froth+.16*smoothstep(.78,1.,t));
+          float edge=smoothstep(.0,.08, min(flow.x,1.-flow.x)+.13*(foam-.5));
+          gl_FragColor=vec4(tint,edge*(.69+.29*foam)*(1.-.52*smoothstep(.88,1.,t)));
+        }`
+    });
+    const m=new THREE.Mesh(geo,mat);m.renderOrder=3;g.add(m);
+  }
+  // One camera-facing particle batch for rising clouds and impact spray.
+  function vapour(g,rng){
+    const xyz=[],uv=[],phase=[],index=[];
+    for(let j=0;j<168;j++){
+      const drop=j>=55,x=rng()*4.57-2.28,z=1.2+rng()*1.34;
+      const a=rng(),b=rng(),r=drop?.021+rng()*.042:.68+rng()*.9;
+      for(const [u,v] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        xyz.push(x,.14,z);uv.push(u,v);phase.push(a,b,r);
+      }
+      const k=j*4;index.push(k,k+1,k+2,k,k+2,k+3);
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geo.setAttribute('phase',new THREE.Float32BufferAttribute(phase,3));
+    geo.setIndex(index);
+    const mat=new THREE.ShaderMaterial({
+      uniforms:{time:fallsTime},transparent:true,depthWrite:false,
+      vertexShader:`
+        uniform float time;
+        attribute vec3 phase;
+        varying float opacity;
+        varying vec2 local;
+        void main(){
+          bool drop=phase.z<.1;
+          float f=fract(phase.x+time*(drop?1.31:.33+.21*phase.y));
+          vec3 p=position;
+          p.y+=drop?f*(1.-f)*(1.2+phase.y*4.):f*(1.1+phase.y*2.35);
+          p.x+=f*(.36*p.x+.54*sin(3.*f+phase.x*17.));
+          p.z+=f*(drop?1.44:.67);
+          vec4 view=modelViewMatrix*vec4(p,1.);
+          view.xy+=uv*phase.z*(drop?1.:.65+.78*f);
+          gl_Position=projectionMatrix*view;
+          opacity=sin(3.14159*f)*(drop?.91:.31);
+          local=uv;
+        }`,
+      fragmentShader:`
+        varying vec2 local;
+        varying float opacity;
+        void main(){gl_FragColor=vec4(.9,.985,1.,opacity*(1.-smoothstep(.0,1.,length(local))));}`
+    });
+    const fog=new THREE.Mesh(geo,mat);fog.renderOrder=4;g.add(fog);
+  }
   function falls(g,rng){
-    for(let j=-8;j<=8;j++){
-      const x=j*1.04,h=10.4-5.7*(Math.abs(j)/8)**1.39+rng()*1.27;
-      for(let n=0;n<6;n++){
-        const z=-1.24-n*.27+(Math.abs(x)>2.5?1.64:0)+rng()*.64;
-        const slab=stone(g,[0x777971,0x807e71,0x999381,0x60645a][(j+8+n)%4],x,h*(n+.32)/6,z,1.28);
-        slab.scale.set(.96,h*.173,1.4);slab.rotation.z=rng()*.48-.24;
-      }
-      if(Math.abs(x)>2.7){
-        stone(g,0x597341,x,h-.14,-1.18,1.17).scale.y=.55;
-        if(j%2)tree(group(g,x,h,-1.26),0,0,2+rng()*2,rng);
-      }
-    }
-    for(let j=0;j<12;j++)stone(g,0x737a65,2.83+rng()*2,1.7,-5.7,1.32+rng()).scale.y=2.21;
-    for(let j=0;j<4;j++)tree(g,1+j*1.38,-6.47,4.2+rng()*2,rng);
     for(const s of [-1,1]){
-      for(let k=0;k<4;k++)tree(g,s*(5+rng()*3),1.37,2.4+rng()*2,rng);
-      for(let k=0;k<9;k++)stone(g,rock,s*(2.27+rng()*2.2),.38,1+rng()*1.52,.68+rng()*.42);
+      for(let n=0;n<16;n++){
+        const x=2.7+rng()*5.6;
+        stone(g,n%3?rock:0x727968,s*x,.11,1.4+rng()*1.45,.31+rng()*.52);
+      }
+      for(let j=0;j<4;j++)tree(g,s*(5.1+j*1.14),2.02+rng()*.64,2+rng()*1.8,rng);
     }
-    round(g,0x4c9d9a,0,.088,1.19,2.75,.172,2.74,28).scale.z=.8;
-    for(let k=0;k<14;k++)round(g,0xbcebe0,rng()*4-2,.187,1+rng()*1.71,.12+rng()*.38,.015).scale.z=.26;
-    // Keep moving components outside the static terrain batch.
+    for(let k=0;k<14;k++)round(g,0xbcebe0,rng()*3.5-1.75,.057,.69+rng()*1.13,.09+rng()*.25,.014).scale.z=.26;
+    round(g,pineWater,0,9.58,-1.23,1.32,.16,1.32,24).scale.x=1.57;
+    for(let j=-2;j<=2;j++)tree(g,3.54+j*1.1,-6.14,3.2+rng()*2,rng);
+    for(let n=0;n<16;n++){
+      const a=.1+n*.197;
+      stone(g,0x737464,2.04*Math.cos(a),9.62,-1.19-1.11*Math.sin(a),.34+rng()*.49).scale.y=.86;
+    }
+    const spurs=[[0,-1.45,2.52,1.75,9.54,0],[3.3,-4.73,2.54,1.86,10.72,.24]];
+    for(const s of [-1,1]){
+      for(const [x,z,w,d,h] of [[3.52,-1.32,1.98,1.97,10.85],[5.7,-1,2.29,2.28,8.52],
+        [8.14,-.38,2.19,2.18,6.1],[4.18,.74,1.71,1.48,6.42],[6.58,1.33,2.21,1.48,4.27],
+        [8.83,1.09,1.27,1.2,2.45],[3.44,1.64,.86,.75,2.15]]){
+        const y=h+rng()*1.21+(s>0?Math.sin(x*1.63)*1.25:0);
+        spurs.push([s*x,z,w,d,y,s*.32]);
+        if((s*x+11)%3>1)tree(group(g,0,y-.29,0),s*(x+.32),z-.45,1.57+rng()*1.69,rng);
+        for(let j=0;j<4;j++)stone(g,0x617540,s*(x+rng()-.35),y-.23,z-.04,.38).scale.y=.69;
+      }
+    }
     batchScenery(g);
-    const sheet=group(g);spill(sheet,0,9.66,-.098,3.71,9.51,rng);
-    for(const s of [-1,1]){
-      spill(sheet,s*2.15,7.63,-.19,.52,7.35,rng);
-      for(let j=0;j<20;j++){
-        const tuft=group(g,s*(2.66+rng()*4.21),.62+rng()*6.27,1.13+rng()*.69);
-        stone(tuft,j%3?0x637448:0x51683b,0,0,0,.37+rng()*.34).scale.set(1.33,.58,1);
-      }
-    }
-    for(let n=0;n<16;n++)stone(sheet,0xa2d3cb,3.45*rng()-1.7,9.49,-rng()*.91,.42);
-    const mistMat=new THREE.MeshBasicMaterial({color:0xe1ffff,transparent:true,opacity:.118,depthWrite:false});
-    for(let k=0;k<23;k++){
-      const fog=new THREE.Mesh(new THREE.IcosahedronGeometry(.49+rng()*.49,1),mistMat);
-      fog.position.set(rng()*4.25-2.1,.54,1+rng()*.81);fog.userData.motion='pfMist';g.add(fog);
-    }
+    for(const args of spurs)spur(g,...args,rng);
+    const pool=new THREE.Mesh(basinGeometry([0,0]),bankMaterial);
+    pool.name='plungePool';pool.receiveShadow=true;g.add(pool);
+    curtain(g,0,3.98,9.64,2.13,1.3);
+    curtain(g,-1.92,.98,9.42,2.02,4.7);
+    curtain(g,1.83,.81,9.58,2.24,6.2);
+    vapour(g,rng);
     const arc=group(g,0,.59,2.75);
     arc.userData.motion='pfRainbow';arc.visible=daylight(new Date().getHours());
     for(const [j,color] of [0xe06d60,0xf6af53,0xffef98,0x96edab,0x85e2ef,0x998de5].entries()){
       const strip=new THREE.Mesh(new THREE.RingGeometry(3.21-j*.093,3.31-j*.093,56,1,.08,2.98),
         new THREE.MeshBasicMaterial({color,transparent:true,opacity:.31,side:THREE.DoubleSide,depthWrite:false}));
-      arc.add(strip);
+      strip.renderOrder=5;arc.add(strip);
     }
   }
   const daylight=h=>h>=6&&h<18;
-  return {mill,fit,falls,daylight};
+  return {mill,fit,falls,fitBasin,daylight,fallsTime};
 })();

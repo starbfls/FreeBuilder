@@ -31,7 +31,7 @@ function layWater(pos,data,brush){
   const index=data.findIndex(i=>isTile(i)&&same(i,pos));
   const old=data[index];
   const base=old&&!isWater(old.type)?old:groundAt(old||{...pos,type:brush},network.bases);
-  const ground={type:base.type,rot:base.rot,variant:base.variant};
+  const ground={type:!old&&brush==='smRiver'?'smGrass':!old&&venicePack.channels[brush]?'vePave':base.type,rot:base.rot,variant:base.variant};
   const item={...tile(pos.q,pos.r,brush),ground};
   if(old&&relief.level(old))item.altitude=relief.level(old);
   if(index<0)next.push(item);
@@ -139,17 +139,17 @@ function waterPalette(){
 function waterPreview(positions){
   let next=items;
   for(const pos of positions.values())next=layWater(pos,next,tool);
-  const error=placementError(next);
-  const plan=error?null:planRoads(next);
+  const plan=planRoads(next),error=placementError(next,plan);
   clearPreview();
   preview=group(scene);
   for(const [key,pos] of positions){
     const loop=new THREE.LineLoop(outline,lines[error?1:0]);
     loop.position.copy(centre(pos.q,pos.r));loop.renderOrder=11;
     footprintOverlay.add(loop);
-    if(!plan)continue;
+    if(error)continue;
     const i=plan.bases.get(key);
     const copy=hydro.surface(i,plan).p.clone();
+    venicePack.houses(copy,i,plan);
     const road=plan.routes.get(key);
     if(road?.bridge)copy.add(routeModel(road).clone());
     copy.traverse(m=>{if(m.isMesh){m.material=ghost(m.material);m.castShadow=false}});

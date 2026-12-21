@@ -54,9 +54,23 @@ function buildSummitTerminus(){
   link(clock,iron,[0,0,.14],[.14,.136,.14],.034);
   link(clock,iron,[0,0,.14],[-.18,.09,.14],.029);
   for(let j=0;j<3;j++)box(g,0xb3a38b,2.73,.068+j*.122,-1.34-j*.22,.43,.134,.246);
+  for(const x of [-1.32,-.44,.44]){
+    box(g,timber,x,1.42,-2.766,.65,.92,.119);
+    box(g,glass,x,1.42,-2.84,.51,.76,.045);
+    box(g,timber,x,1.42,-2.875,.044,.762,.043);
+    box(g,timber,x,1.48,-2.874,.51,.055,.043);
+    box(g,timber,x,.951,-2.85,.78,.093,.239);
+  }
+  // Rear platform exit meets the northeast edge of the hex.
+  for(let n=0;n<4;n++){
+    box(g,0xbda788,1.73,.35-.1*n,-2.46-n*.155,1.48,.13,.19);
+  }
+  box(g,0x563a29,1.32,1.13,-2.75,.71,1.42,.09);
+  box(g,0xffdb94,1.32,1.44,-2.81,.49,.52,.06);
+  box(g,timber,1.32,1.44,-2.85,.052,.55,.045);
   batchScenery(g);
   return g;
 }
 catalog.summitTerminus='山地终点站';
 footprints.summitTerminus=[[0,0]];
-library.summitTerminus=buildSummitTerminus();
+assets.register('summitTerminus',buildSummitTerminus);

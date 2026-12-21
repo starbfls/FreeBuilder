@@ -11,7 +11,7 @@ const alpineTerrain=(()=>{
   strata.customProgramCacheKey=()=> 'alpine-rock-v1';
   strata.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 cliffPoint;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\ncliffPoint=(modelMatrix*vec4(position,1.)).xyz;');
+      '#include <begin_vertex>','#include <begin_vertex>\ncliffPoint=(modelMatrix*vec4(transformed,1.)).xyz;');
     shader.fragmentShader=`
       varying vec3 cliffPoint;
       float stoneHash(vec2 p){
@@ -52,15 +52,23 @@ const alpineTerrain=(()=>{
     const ports=[];
     for(const local of [4,5]){
       const d=mod6(i.rot+local),target=neighbour(i,d),type=bases.get(target)?.type;
+      if(i.type==='pfFalls'&&relief.level(bases.get(target))!==relief.level(bases.get(hexKey(i))))continue;
       if(['river','wide','bend','lake','openWater'].includes(type)){
         ports.push({target,port:mod6(d+3),radius:waterRadius[type]||1.18,type});
       }
+    }
+    if(i.type==='pfFalls'&&ports.length===2&&ports.every(o=>['lake','openWater'].includes(o.type))){
+      for(const outlet of ports)outlet.radius=2.34;
     }
     return ports;
   }
   function terrainPlan(data,bases){
     const seats=new Map(),cuts=[],outlets=new Map();
     for(const i of data){
+      if(i.type==='pfFalls'){
+        for(const outlet of connections(i,bases))outlets.set(outlet.target+':'+outlet.port,outlet);
+        continue;
+      }
       if(!landmarks.has(i.type))continue;
       for(const cell of occupied(i))seats.set(hexKey(cell),i);
       if(i.type==='twinPeaks')continue;
@@ -106,7 +114,7 @@ const alpineTerrain=(()=>{
       const seat=plan?.seats.get(hexKey(cell));
       return seat?(seat.type==='twinPeaks'?3.26:4.08):levels[cell.type]||0;
     };
-    const h=height(i);
+    const h=height(i),pad=plan?.pads?.get(hexKey(i));
     const samples=axes.map(([u,v],d)=>{
       const other=plan?.bases.get(neighbour(i,d));
       return [u*width,v*width,other?height(other):0];
@@ -167,6 +175,10 @@ const alpineTerrain=(()=>{
         const cap=(1-smooth(along,mouth?1.67:3.47,mouth?2.45:5.48))*smooth(along,-1,0);
         ridgeHeight=Math.max(ridgeHeight,cap*ridgeWidth*(4.17+.28*crags+.22*Math.sin(v)));
       }
+      if(pad!==undefined){
+        const edge=Math.max(Math.abs(x),.5*Math.abs(x)+Math.sqrt(.75)*Math.abs(z));
+        return THREE.MathUtils.lerp(pad,ridgeHeight*opening,smooth(edge,2.77,width/2-.001));
+      }
       return ridgeHeight*opening;
     }
     return elevation;
@@ -194,6 +206,7 @@ const alpineTerrain=(()=>{
       const [dx,dz]=offsets.get(key);
       pos.setXYZ(n,x+dx,elevation(x+dx,z+dz)+.007,z+dz);
     }
+    geo.userData.detailGrid=11;
     geo.deleteAttribute('color');
     geo.computeVertexNormals();
 
@@ -219,8 +232,8 @@ function mountainStroke(positions){
   return next;
 }
 function previewMountain(positions){
-  const next=mountainStroke(positions),error=placementError(next);
-  const plan=error?null:planRoads(next);
+  const next=mountainStroke(positions),candidate=planRoads(next);
+  const error=placementError(next,candidate),plan=error?null:candidate;
   clearPreview();
   preview=group(scene);preview.userData.mountain=true;
   for(const [key,pos] of positions){

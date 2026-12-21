@@ -71,36 +71,48 @@ const relief=(()=>{
       stoneTint*=1.+.21*planeNormal.y+.068*planeNormal.x;
       stoneTint*=1.-.38*dark-.12*(1.-smoothstep(.18,.26,bedding));
       stoneTint*=.71+.29*smoothstep(0.,1.15,rockEdge.y);
-      float mossEdge=.07+.46*joint*joint+.21*roughRock+.06*grit;
+      float mossEdge=.16+.5*joint*joint+.22*roughRock+.06*grit;
       float moss=1.-smoothstep(mossEdge-.07,mossEdge+.085,rockEdge.x);
       moss=max(moss,.63*smoothstep(.72,.93,warp)*smoothstep(.37,.78,joint));
-      diffuseColor.rgb=mix(stoneTint,vec3(.075,.118,.039)*(.74+.74*roughRock),moss*rockEdge.z);`);
+      vec3 turf=mix(vec3(.24,.34,.087),vec3(.075,.118,.039),smoothstep(.0,.32,rockEdge.x));
+      diffuseColor.rgb=mix(stoneTint,turf*(.74+.65*roughRock),moss*rockEdge.z);`);
   };
-  function cliffs(g,i,bases){
+  function cliffs(g,i,bases,routes){
     const y=height(i);
     if(!y)return;
     const bank=new THREE.Group(),debris=new THREE.Group();
     const rng=randomSource(variantFor(i)+137);
     const xyz=[],rim=[],faces=[];
-    const grassy=Object.hasOwn(names,i.type)||['grass','meadow','forest','moor','heath','oakwood'].includes(i.type);
+    const soil=i.ground?.type||i.type;
+    const grassy=!!shioNature.colors[soil]||Object.hasOwn(names,soil)||Object.hasOwn(pastoralForest.colors,soil)||i.type==='lake'||['grass','meadow','forest','moor','heath','oakwood'].includes(i.type);
     for(let d=0;d<6;d++){
       const next=bases?.get(neighbour(i,d)),drop=y-height(next);
       if(drop<=0)continue;
       const wet=next&&isWater(i.type)&&isWater(next.type);
-      const depth=drop+(next?0:.78),rows=Math.ceil(depth/.235),cols=20;
+      const approach=routes?.get(neighbour(i,d)),port=mod6(d+3);
+      const clear=approach?.rises?.[port]?approach.widths[port]+.24:0;
+      const soft=grassy&&!wet;
+      const depth=drop+(next?0:.78),rows=Math.ceil(depth/.235)+(soft?3:0),cols=20;
       const c=Math.cos(d*step),s=Math.sin(d*step);
       const phase=rng()*6.28,tilt=(rng()-.5)*.49;
       for(let j=0;j<=rows;j++)for(let k=0;k<=cols;k++){
         const inner=k>0&&k<cols;
         const z=4*(k+(inner&&j?(rng()-.5)*.55:0))/cols-2;
-        const h=depth*(j+(j&&j<rows&&inner?(rng()-.5)*.55:0))/rows;
+        // Round the grassy lip outwards without shifting the playable grid.
+        const level=j+(j&&j<rows&&inner?(rng()-.5)*.55:0);
+        const h=soft&&j<4?[0,.026,.097,.225][j]:
+          soft?.225+(depth-.225)*(level-3)/(rows-3):depth*level/rows;
         const u=z+tilt*h+.074*Math.sin(h*3+phase);
         const ridge=Math.min(1,.26+Math.abs(Math.sin(2.54*u+phase+.31*Math.cos(u*3.1))));
         const crack=Math.abs(Math.sin(u*3.86+phase+.16*Math.sin(6*h)));
         const shelf=Math.tanh(7*Math.sin(h*5.2+z*.97+phase+.32*Math.sin(2.6*z)));
         const taper=Math.min(1,(2-Math.abs(z))*1.78,h*3.1);
         const extent=.095+.29*ridge+.17*crack+.092*shelf+.061*(rng()-.5);
-        const x=width/2+(wet?0:taper*extent);
+        const turf=soft?Math.min(1,(2-Math.abs(z))*1.56)*
+          (.36+.12*Math.sin(2.4*z+phase)+.083*Math.sin(5.2*z-phase)):0;
+        const lip=turf*Math.min(1,Math.sqrt(h/.16))*Math.max(0,1-h/.89);
+        const margin=clear?THREE.MathUtils.smoothstep(Math.abs(z),clear,clear+.48):1;
+        const x=width/2+(wet?0:(taper*extent+lip)*margin);
         xyz.push(x*c+z*s,-h,z*c-x*s);
         rim.push(h,depth-h,grassy&&!wet?1:0);
         const n=xyz.length/3-1;
@@ -120,7 +132,8 @@ const relief=(()=>{
       }
       if(grassy)for(let n=0;n<8;n++){
         const z=(rng()-.5)*3.67;
-        const tuft=stone(side,n%3?0x627941:0x7d8d4e,width/2-.04,-.028,z,.115+rng()*.22);
+        if(clear&&Math.abs(z)<clear+.22)continue;
+        const tuft=stone(side,n%3?0x627941:0x7d8d4e,width/2+.08,-.061,z,.132+rng()*.23);
         tuft.scale.set(.87,.41,1.19);
       }
     }
@@ -142,6 +155,7 @@ const relief=(()=>{
     const base=plan?.bases.get(hexKey(i));
     if(!base)return 0;
     let y=height(base);
+    if(shioTown.profiles[i.type])return y+shioTown.pad(base,i.type,0);
     if(routeItem(i)||railVehicles.has(i.type)||roadVehicles.has(i.type))return y+(routeFor(plan,i)?.lift||0);
     if(!isTile(i)&&!footprints[i.type]&&(alpineTerrain.levels[base.type]||landforms.field(base))){
       const slope=plan.slopeMap?.get(hexKey(i));
@@ -157,16 +171,17 @@ const relief=(()=>{
   }
   for(const [type,name] of Object.entries(names)){
     terrain.push(type);catalog[type]=name;
-    if(green.has(type)){library[type]=alpineTerrain.range({type,q:0,r:0});continue}
+    if(green.has(type)){assets.register(type,()=>alpineTerrain.range({type,q:0,r:0}));continue}
     const make=(g,rng)=>meadow(g,rng,type==='alpForest');
     variedPlots.set(type,make);
-    const g=library[type]=new THREE.Group();
-    make(g,randomSource(4));
-    if(defaults[type]){
+    assets.register(type,()=>{
+      const g=new THREE.Group();
+      make(g,randomSource(4));
+      if(!defaults[type])return g;
       const cap=new THREE.Group();cap.add(g);cap.position.y=height({type});
       cliffs(cap,{type,q:0,r:0,x:0,z:0});
-      library[type]=cap;
-    }
+      return cap;
+    });
   }
   return {names,level,height,cliffs,surface};
 })();
@@ -232,8 +247,42 @@ function plateauDistrict(){
       }
     }
   }
-  const terminus=data.find(t=>t.q===5&&t.r===3&&isTile(t));
-  Object.assign(terminus,{type:'alpGrass',altitude:4});
+  // Replace the planting as well as the ground when repurposing existing cells.
+  function reshape(q,r,type,altitude){
+    const base=data.find(t=>isTile(t)&&t.q===q&&t.r===r);
+    if(!base){data.push({...tile(q,r,type),altitude});return}
+    Object.assign(base,{type,altitude});
+    for(let n=data.length-1;n>=0;n--){
+      const t=data[n];
+      if(t.q===q&&t.r===r&&t.type==='pine')data.splice(n,1);
+    }
+  }
+  // Descend west of the tunnel. Level landings separate the four grades.
+  for(let n=1;n<=9;n++){
+    const q=-8-n,altitude=4-Math.floor(n/2);
+    reshape(q,3,'pfMeadow',altitude);
+    data.push(makePath(q,3,'rail'));
+    for(const r of [2,4,5,1]){
+      const x=q+(r<3?1:0);
+      if(data.some(t=>isTile(t)&&t.q===x&&t.r===r))continue;
+      const ridge=r<3;
+      const type=r===1?'firHill':r===2?(n===5?'pfLarches':'pfSpruces'):
+        r===4?'pfFlowers':n===6||n===8?'pfMeadow':n===3?'pfBeeches':'pfLarches';
+      data.push({...tile(x,r,type),altitude:Math.max(0,altitude+(ridge?1:-1))});
+      if(r===1&&n%3!==2)data.push({...tile(x,r,n%4?'pfSpruce':'pfLarch'),x:rng()*2.4-1.2,z:rng()*2-1});
+    }
+  }
+  data.push(tile(-11,4,'pfLookout'),tile(-14,4,'pfFarm'),tile(-16,4,'pfHorse'));
+  // East path meets the station's rear steps on the upper landing.
+  for(const [q,r,h] of [[6,2,4],[6,1,3],[5,1,2],[4,1,1]]){
+    reshape(q,r,'pfMeadow',h);
+    if(q!==4)data.push(makePath(q,r,'dirt'));
+  }
+  for(const [q,r,h,type] of [[5,2,4,'pfSign'],[6,0,2,'pfShrine']]){
+    reshape(q,r,'pfFlowers',h);
+    data.push(tile(q,r,type));
+  }
+  reshape(5,3,'alpGrass',4);
   data.push(tile(5,3,'summitTerminus'));
   data.push(tile(-3,-1,'rowboat',1),tile(3,0,'rowboat',4),
     tile(2,-1,'apiary',2),tile(-6,4,'camp'),

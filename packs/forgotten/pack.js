@@ -18,13 +18,12 @@ const forgottenPack=(()=>{
       if(cells)for(const m of g.children)if(m.material===bankMaterial)m.material=winterDetails.aged;
     };
     if(random)registerProp(id,build);
-    library[id]=new THREE.Group();
-    build(library[id],randomSource(7));
+    assets.build(id,build);
   }
   for(const [id,name] of Object.entries({drift:'深雪原',thaw:'残雪荒地',permafrost:'冻土',frozenSquare:'雪覆广场',birches:'白桦林',winterFir:'雪松林',rowanWood:'花楸林',deadGrove:'枯树林'})){
     ids.add(id);catalog[id]=name;terrain.push(id);
     variedPlots.set(id,(p,rng)=>plot(id,p,rng));
-    library[id]=modelFor({type:id,q:0,r:0,x:0,z:0});
+    assets.register(id,()=>modelFor({type:id,q:0,r:0,x:0,z:0}));
   }
   add('lostChapel','永眠教堂 · 5格',chapel,[...row,[-1,1],[0,1]]);
   add('silentYard','寂静墓园 · 4格',cemetery,[...pair,[0,1],[1,1]]);
