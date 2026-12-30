@@ -96,13 +96,24 @@ const hydro=(()=>{
       const port=next?.ports.indexOf(mod6(d+3))??-1;
       const lakeDrop=landmarkWater.includes(type)&&landmarkWater.includes(other?.type)&&relief.height(i)!==relief.height(other);
       const mouth=lakeDrop?1.48:port>=0?next.radii[port]:(plan.outlets.get(id+':'+d)?.radius||0);
-      const wet=landmarkWater.includes(other?.type)&&relief.height(i)===relief.height(other)||(!other&&sea);
-      return {u,v,d,mouth,wet,salt:other?.type==='sea'||!other,fresh:other?.type==='openWater'};
+      const marsh=wetlandPair(type,other?.type)&&relief.height(i)===relief.height(other);
+      const wet=marsh||landmarkWater.includes(other?.type)&&relief.height(i)===relief.height(other)||(!other&&sea);
+      const corner=!!other&&relief.height(i)===relief.height(other)&&
+        (landmarkWater.includes(other.type)||!!marshLinks[other.type]||other.type==='smRiver');
+      const neutral=!!other&&landmarkWater.includes(other.type);
+      return {u,v,d,mouth,wet,marsh,corner,neutral,salt:other?.type==='sea'||!other,fresh:other?.type==='openWater'};
     });
+    // At a three-way wet corner keep the shared vertex underwater.
+    // The same third cell is seen from both tiles with opposite handedness.
+    const joined=s=>s.corner;
+    for(const s of sides)if(s.marsh){
+      s.left=joined(sides[mod6(s.d+1)]);
+      s.right=joined(sides[mod6(s.d-1)]);
+    }
     const winter=winterBank(i,plan,ground);
     const bank=(sea||type==='lake')&&shioCoast.field(i,plan.bases);
     const seed=variantFor(i);
-    const key=JSON.stringify([type,seed,base,link,bank?.key,winter?.signature,sides.map(s=>[s.mouth,s.wet,s.salt,s.fresh]),route?.ports,route?.widths]);
+    const key=JSON.stringify([type,seed,base,link,bank?.key,winter?.signature,sides.map(s=>[s.mouth,s.wet,s.salt,s.fresh,s.marsh,s.left,s.right,s.neutral]),route?.ports,route?.widths]);
     if(resolution===26&&cache.has(key))return cache.get(key);
     const lines=link?paths(i,link):[];
     const p=new THREE.Group(),rng=randomSource(seed+7);
@@ -119,11 +130,15 @@ const hydro=(()=>{
             d=Math.min(d,r)-.285*h*h;
           }
         }
+        const across=x*s.v-z*s.u;
+        const margin=1.52+(s.marsh&&(across>0?s.left:s.right)?1.05*smooth(b,0,1.56):0);
+        if(s.marsh)d=Math.max(d,margin-b+.35*a-.51*a*a);
         if(a<edge){
           edge=a;
           const n=link?.ports.indexOf(s.d)??-1;
           limit=n>=0?link.radii[n]-b:s.mouth?s.mouth-b:null;
-          if(!link&&!s.mouth&&s.wet){
+          if(s.marsh)limit=margin-b;
+          else if(!link&&!s.mouth&&s.wet){
             // The same three cells determine either end of a shared edge.
             const bSigned=x*s.v-z*s.u;
             const left=sides[mod6(s.d+1)],right=sides[mod6(s.d-1)];
@@ -134,6 +149,7 @@ const hydro=(()=>{
       }
       // Keep dry faces clear even at the inside of a tight urban bend.
       if(venicePack.channels[type]&&limit===null)d=Math.min(d,edge-.054);
+      if(type==='smRiver'&&limit===null)d=Math.min(d,edge-.24);
       if(type!=='canal'&&!venicePack.channels[type]&&!pure){
         const noise=.14*Math.sin(x*2+z+seed)+.085*Math.sin(4*z-x);
         d+=noise*smooth(edge,0,.77);
@@ -141,12 +157,17 @@ const hydro=(()=>{
       if(limit!==null)d=lerp(limit,d,smooth(edge,0,.78));
       return d;
     }
+    const transition=sides.filter(s=>s.neutral);
     const depths=[];
     const geo=waterGrid(axes,(x,z)=>{
       const d=depth(x,z);
       if(sea||venicePack.channels[type])depths.push(d);
       let color=shoreColor(d);
-      if(type==='smRiver')color.lerp(chaoTint,smooth(d,.05,1.51)*.65);
+      if(type==='smRiver'||type==='smLotus'||type==='smMangrove'){
+        let distance=1.32;
+        for(const s of transition)distance=Math.min(distance,half-s.u*x-s.v*z);
+        color.lerp(chaoTint,smooth(d,.05,1.51)*.65*smooth(distance,0,1.32));
+      }
       if(d<0)color.lerp(grass,1-smooth(d,-.34,-.03));
       if(sea){
         let salt=1;
@@ -186,6 +207,28 @@ const hydro=(()=>{
         stone(p,n%2?0xa29378:0x887e6b,x,.071,z,.1+rng()*.16).scale.y=.61;
       }
     }
+    // Scattered talus fans break up the grass rim of a mountain lake.
+    if(type==='lake'&&base==='passMeadow'&&!road){
+      const ledge=new THREE.Group(),roll=randomSource(seed+419);
+      for(let j=0;j<31;j++){
+        const a=roll()*Math.PI*2,r=2.19+roll()*1.08,x=r*Math.cos(a),z=r*Math.sin(a);
+        const d=depth(x,z);
+        if(d<-.72||d>.06||winter?.strength(x,z)>.35)continue;
+        const size=.21+.38*roll();
+        for(let k=0;k<5;k++){
+          const t=k*.31,scale=size/(1+.53*k);
+          const rock=stone(ledge,k%2?0x8c8173:0xa99d84,x-t*Math.sin(a),.045,z+t*Math.cos(a),scale);
+          rock.scale.set(.84,.46+roll()*.52,1.31);
+          rock.rotation.y=-a+roll()*.5;
+        }
+        if(d<-.25){
+          const shrub=group(ledge,x,.02,z);
+          shrub.scale.setScalar(.87+roll()*.5);
+          pastoralForest.flora(shrub,roll,roll()<.3);
+        }
+      }
+      if(ledge.children.length){batchScenery(ledge);p.add(ledge)}
+    }
     const result={p,depth,key,lines};
     cache.set(key,result);
     return result;
@@ -193,6 +236,8 @@ const hydro=(()=>{
   // A buried vertical face can bleed into the water under multisampling.
   // Keep the ground cap, and emit side panels only along the map perimeter.
   const cap=new THREE.CircleGeometry(4,6,Math.PI/6).rotateX(-Math.PI/2);
+  const mountainBank=cap.clone();
+  mountainBank.setAttribute('snowLine',new THREE.BufferAttribute(new Float32Array(cap.attributes.position.count),1));
   const skirt=new THREE.PlaneGeometry(4,.79);
   const edgeMaterial=new THREE.MeshStandardMaterial({color:0x75634e,side:THREE.DoubleSide});
   function model(i,plan,resolution){
@@ -208,7 +253,8 @@ const hydro=(()=>{
     const groundTop=layer.children[count-1];
     layer.remove(...layer.children.slice(0,count));
     const snowy=groundTop.material===snowSurface.mat;
-    const soil=snowy?groundTop:new THREE.Mesh(cap,groundTop.material);
+    const grassBank=alpineTerrain.rolling.has(base.type)&&!snowy;
+    const soil=snowy?groundTop:grassBank?new THREE.Mesh(mountainBank,alpineTerrain.transition):new THREE.Mesh(cap,groundTop.material);
     if(snowy)soil.geometry.setDrawRange(soil.geometry.groups[1].start,soil.geometry.groups[1].count);
     soil.receiveShadow=true;
     layer.add(soil);

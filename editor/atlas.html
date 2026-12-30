@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>世界地图</title>
+<link rel="stylesheet" href="atlas.css">
+</head>
+<body>
+<header><h1>世界地图</h1>
+<nav><button id="open">打开</button><input id="file" type="file" hidden accept=".atlas">
+<button id="png" disabled>导出图片</button><button id="save" disabled>保存世界</button></nav></header>
+<main>
+<form id="settings">
+<label>名称<input id="name" maxlength="64" value="无名海域"></label>
+<label>种子<span class="pair"><input id="seed" maxlength="80" required autocomplete="off"><button type="button" id="roll">随机</button></span></label>
+<hr>
+<label>地图风格<select id="type">
+<option value="continents">多大陆</option><option value="single">盘古大陆</option>
+<option value="islands">群岛</option><option value="small">小型大陆</option>
+<option value="inland">七海与内陆</option><option value="broken">破碎大陆</option>
+<option value="earth">类地球</option><option value="random">随机</option></select></label>
+<label>规模<select id="size"></select></label>
+<label>海陆比例<select id="ratio">
+<option value="80">大片海洋</option><option value="70">海洋较多</option><option value="60" selected>标准</option><option value="45">陆地较多</option><option value="30">大片陆地</option><option value="random">随机</option>
+<option value="legacy" hidden>沿用旧地图</option></select></label>
+<hr>
+<label>地形<select id="terrain"><option value="gentle">平缓</option><option value="normal" selected>标准</option><option value="mountains">多山地</option></select></label>
+<label>气候范围<select id="climate"><option value="global">全部气候带</option><option value="tropical">热带</option><option value="subtropical">亚热带</option><option value="mediterranean">地中海</option><option value="temperate">温带</option><option value="boreal">寒温带</option><option value="polar">极地</option></select></label>
+<label>降水<select id="rain"><option value="dry">干旱</option><option value="normal" selected>标准</option><option value="wet">湿润</option></select></label>
+<label class="toggle"><input id="wrap" type="checkbox" checked>东西循环</label>
+<button class="solid" id="generate">生成世界</button>
+</form>
+<section>
+<div class="top"><div><h2 id="title">新地图</h2><small id="meta"></small></div>
+<div class="tools"><button id="relief" aria-pressed="false" disabled>3D</button><select id="layer" aria-label="地图图层"><option value="terrain">自然地貌</option><option value="biome">生态群落</option><option value="cover">植被覆盖</option><option value="landform">基础地势</option><option value="features">特殊地貌</option><option value="water">河流与湖泊</option><option value="basins">流域</option><option value="elevation">海拔</option><option value="temperature">年均气温</option><option value="rainfall">年降水量</option><option value="zone">气候区</option><option value="coast">海陆</option></select><label class="toggle"><input type="checkbox" id="grid">分区</label><button id="out" aria-label="缩小">−</button><button id="fit">全图</button><button id="in" aria-label="放大">＋</button></div></div>
+<div id="frame"><canvas aria-label="世界地图，可滚轮缩放、拖动平移"></canvas>
+<canvas id="surface" hidden aria-hidden="true" style="position:absolute;inset:0;pointer-events:none"></canvas>
+<div id="empty"><svg width="86" height="86" viewBox="-46 -46 92 92" fill="none" stroke="currentColor"><circle r="35"/><circle r="39" stroke-dasharray="1 4.1" stroke-width="3"/><path d="M-44 0H44M0-44V44"/><g transform="rotate(25)"><path d="M0-34 7 0 0 34-7 0Z" fill="#faf7ec"/><path d="M0-34 7 0-7 0Z" fill="currentColor"/></g></svg><p>设置参数后，点击「生成世界」</p></div>
+<div id="status" role="status"></div><span id="pos"></span></div>
+<div class="legend" id="legend"></div><div class="foot"><span id="stats"></span><span id="timing"></span></div>
+</section>
+</main>
+<script src="atlas-water.js"></script>
+<script src="atlas-features.js"></script>
+<script src="atlas-ecology.js"></script>
+<script src="atlas-core.js"></script>
+<script src="atlas-store.js"></script>
+<script src="atlas-hydro.js"></script>
+<script src="atlas-rivers.js"></script>
+<script src="atlas-flora.js"></script>
+<script src="atlas-botany.js"></script>
+<script src="atlas-wildlife.js"></script>
+<script src="atlas-fauna.js"></script>
+<script src="atlas-sites.js"></script>
+<script src="atlas-life.js"></script>
+<script src="atlas-forest.js"></script>
+<script src="atlas-surface.js"></script>
+<script src="atlas-sculpt.js"></script>
+<script src="atlas-relief.js"></script>
+<script src="atlas.js"></script>
+</body></html>

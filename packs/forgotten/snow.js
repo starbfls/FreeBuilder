@@ -1,7 +1,7 @@
 // Interpolate snow cover from hex centres and shared corners. Noise stays in
 // world space, including on rotated tiles and beneath tree canopies.
 const snowSurface=(()=>{
-  const levels={rimeWood:1,iceMeadow:1,snowHill:1,snowRange:1,pineClearing:1,winterHeath:.85,drift:1,winterFir:1,birches:.94,thaw:.48,rowanWood:.48,deadGrove:.48,permafrost:.23};
+  const levels={knifeRidge:1,windSlope:1,snowLip:1,highSnow:1,rimeWood:1,iceMeadow:1,snowHill:1,snowRange:1,pineClearing:1,winterHeath:.85,drift:1,winterFir:1,birches:.94,thaw:.48,rowanWood:.48,deadGrove:.48,permafrost:.23};
   const mat=new THREE.MeshStandardMaterial({color:0xffffff});
   mat.onBeforeCompile=s=>{
     s.vertexShader='attribute float snowDepth; varying vec3 snowPoint;\n'+s.vertexShader.replace('#include <begin_vertex>',

@@ -6,7 +6,9 @@ const venicePack=(()=>{
   const boats={veGondola:'黑漆贡多拉',veRoyal:'金篷礼舟',veVaporetto:'水上巴士',veFruit:'蔬果驳船',veFisher:'彩色渔船',veSail:'三角帆船'};
   function add(id,name,make,cells=one){
     ids.add(id);catalog[id]=name+(cells.length>1?' · '+cells.length+'格':'');footprints[id]=cells;
-    assets.build(id,(g,rng)=>{make(g,rng);batchScenery(g)});
+    const build=(g,rng)=>{make(g,rng);batchScenery(g)};
+    if(id==='veCypress'||id==='vePine')registerProp(id,build);
+    assets.build(id,build);
   }
   labels.veLane='水巷与运河';
   for(const [id,name] of Object.entries({veLane:'贴水窄巷',veRio:'石岸运河',veGrand:'威尼斯大运河'})){
@@ -20,7 +22,7 @@ const venicePack=(()=>{
   labels.vePave='广场与岛岸';
   for(const [id,name,c] of [['vePave','伊斯特拉石岸',0xbba996],['vePiazza','几何纹样广场',0x998e84],['veGarden','潟湖花园',0x84965c],['veMarsh','盐沼芦苇滩',0x9d9f63],['veDock','船坞红砖地',0xbd8e72]]){
     ids.add(id);catalog[id]=name;terrain.push(id);shoreSoils[id]=c;
-    assets.build(id,(g,rng)=>{
+    const build=(g,rng)=>{
       round(g,0x64584d,0,-.58,0,3.94,.39,4,6);
       round(g,stoneC,0,-.31,0,4,.2,4,6);round(g,c,0,-.105,0,4,.21,4,6);
       const p=group(g);
@@ -29,10 +31,11 @@ const venicePack=(()=>{
         round(p,ivory,0,.031,0,1.416,.019,1.416,6);round(p,brick,0,.046,0,1.262,.018,1.262,6);
         round(p,c,0,.06,0,.996,.016,.996,6);
       }
-      if(id==='veGarden')for(const s of [-1,1]){cypress(group(p,s*1.54,0,-.72));if(s>0)pine(group(p,0,0,1.25))}
       if(id==='veMarsh')for(let j=0;j<31;j++)round(p,j%2?0x778347:0xbdb15b,rng()*5-2.5,.386,rng()*4-2,.092,.62+rng()*.51,0,5).rotation.z=rng()*.53;
       batchScenery(p);
-    });
+    };
+    if(id==='veGarden'||id==='veMarsh')variedPlots.set(id,build);
+    assets.build(id,build);
   }
   labels.veMarco='圣马可与大运河';
   add('veMarco','圣马可大教堂',g=>basilica(g,false),ring);
@@ -251,7 +254,10 @@ const venicePack=(()=>{
       box(a,[ivory,rose,green,ivory,slate][j+2],0,-.52,0,.771,1.071,.033);
     }
   });
-  function cypress(p){
+  function cypress(parent,rng=randomSource(7)){
+    const p=group(parent),spread=.72+.41*rng();
+    p.scale.set(spread,.71+.53*rng(),spread);
+    p.rotation.y=6.28*rng();p.rotation.z=(rng()-.5)*.13;
     round(p,oak,0,.99,0,.186,1.98);
     nileCraft.loft(p,0x325941,[[.68,.329],[1.449,.717],[3.32,.587],[4.927,.298],[5.562,.018]],9);
     for(let j=0;j<23;j++){
@@ -262,7 +268,10 @@ const venicePack=(()=>{
         [[.83+3.82*t,.12,.17,r*.58],[1.22+3.82*t,.31-t*.16,.27,r*.83],[2.29+3.21*t,.012,.02,r*.9]],5);
     }
   }
-  function pine(p){
+  function pine(parent,rng=randomSource(7)){
+    const p=group(parent),spread=.72+.41*rng();
+    p.scale.set(spread,.71+.53*rng(),spread);
+    p.rotation.y=6.28*rng();p.rotation.z=(rng()-.5)*.13;
     round(p,oak,0,1.724,0,.226,3.457,.114);
     for(let j=0;j<9;j++){
       const a=group(p);a.rotation.y=j*2.4;
@@ -325,14 +334,16 @@ const venicePack=(()=>{
     if(link.ports.length!==2||link.ports[1]-link.ports[0]!==3||link.radii.some(r=>r>1.01))return;
     const a=group(p);a.rotation.y=step*link.ports[0];
     for(const s of [-1,1]){
+      const seed=variantFor(i);
+      if(seed%4===0&&s===1||seed%4===1&&s===-1)continue;
       const k=(variantFor(i)+(s>0?5:0))%12;
       if(!banks.has(k)){
         const b=new THREE.Group();
         row(b,randomSource(357+k),k%3?'veCasa':'veNarrow');batchScenery(b);banks.set(k,b);
       }
       const m=banks.get(k).clone();m.rotation.y=s>0?Math.PI:0;
-      m.position.set(0,.151,s*1.98);m.scale.set(.76,.716,.428);a.add(m);
+      m.position.set(0,.151,s*1.98);m.scale.set(.76,.53+.055*(k%6),.428);a.add(m);
     }
   }
-  return {ids,labels,channels,bridges,boats,fit,houses};
+  return {ids,labels,channels,bridges,boats,fit,houses,pine,cypress};
 })();

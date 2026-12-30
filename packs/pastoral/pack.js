@@ -51,31 +51,10 @@ const pastoralPack=(()=>{
     pastoralLife.prop(group(g,3,0,-1.63),'pfSign');
   },pair);
   add('pfFalls','虹雾大瀑布 · 4格',pastoralWater.falls,[...trio,[1,-1]],false,true);
-  add('pfAncient','百年云杉林 · 3格',(g,rng)=>{
-    for(let n=-3;n<=3;n++){
-      const t=group(g,n*2.68,0,rng()*2.68-1.39);
-      t.scale.setScalar(1.34+.42*rng());pastoralForest.sapling(t,'pfSpruce',rng);
-    }
-  },trio);
-  add('pfGlade','鹿鸣林谷 · 3格',(g,rng)=>{
-    for(const s of [-1,1])for(let n=0;n<4;n++)tree(g,s*(5.35+rng()*2.52),n-2,3.2+rng()*3,rng);
-    for(let j=-1;j<=1;j++)pastoralLife.creature(group(g,j*2.54,0,.61*Math.cos(j*2)),'pfHart',rng);
-  },trio);
-  add('pfBoulder','青苔巨岩 · 2格',(g,rng)=>{
-    for(let k=0;k<19;k++){
-      const x=rng()*9.7-1.6,z=rng()*3.49-1.75,h=.69+rng()*1.74;
-      stone(g,0x777368,x,h*.39,z,h);
-      stone(g,0x6a813e,x,h*1.17,z,h*.76).scale.y=.29;
-    }
-  },pair);
-  add('pfSpring','林间泉潭 · 2格',(g,rng)=>{
-    round(g,0x5baea4,3.44,.079,0,2.46,.16,2.42,32).scale.x=1.89;
-    for(let n=0;n<28;n++){
-      const a=n*6.28/28;
-      stone(g,n%2?0x808069:0x9d9584,3.44+Math.cos(a)*4.37,.19,Math.sin(a)*2.29,.43+rng()*.52);
-    }
-    tree(g,7.88,-1,4.29,rng);tree(g,-.88,.75,3.44,rng);
-  },pair);
+  add('pfAncient','百年云杉林 · 3格',(g,rng)=>forestLandmarks.woods(g,rng,false),trio);
+  add('pfGlade','鹿鸣林谷 · 3格',(g,rng)=>forestLandmarks.woods(g,rng,true),trio);
+  add('pfBoulder','青苔巨岩 · 2格',forestLandmarks.outcrop,pair,false,true);
+  add('pfSpring','林间泉潭 · 2格',forestLandmarks.spring,pair,false,true);
   for(const [id,name] of Object.entries({pfSpruce:'欧洲云杉',pfLarch:'金色落叶松',pfBeech:'山毛榉'})){
     add(id,name,(g,rng)=>{g.scale.setScalar(.76+rng()*.39);const t=group(g);pastoralForest.sapling(t,id,rng)},null,true,true);
   }

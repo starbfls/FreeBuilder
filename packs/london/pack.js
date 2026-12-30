@@ -186,22 +186,6 @@ const londonPack=(()=>{
   }
   registerTree('autumn',(p,rng)=>londonStreet.tree(p,0,0,rng));
   function autumn(p,rng=randomSource(9)){treeSpecies.get('autumn')(p,rng)}
-  function park(p,rng=randomSource(6)){
-    buildTerrain(p,'grass');
-    const count=2+Math.floor(rng()*3),angle=rng()*6.28;
-    for(let n=0;n<count;n++){
-      const a=angle+n*6.28/count,r=1.38+rng()*.91;
-      autumn(group(p,Math.cos(a)*r,0,Math.sin(a)*r),rng);
-    }
-    const row=group(p);row.rotation.y=angle+.73;
-    if(rng()<.7)hedge(row,0,2.52,1.42+1.09*rng());
-    else for(const x of [-.79,.79])flowerBox(row,x,.12,2.39,1.26);
-    for(let j=0;j<20;j++){
-      const a=rng()*6.28,r=rng()*3.26;
-      stone(p,j%3?0xc78632:0xab4a2d,r*Math.cos(a),.024,r*Math.sin(a),.063).scale.y=.25;
-    }
-  }
-  variedPlots.set('park',park);
   function fence(p){
     for(let n=-5;n<=5;n++){
       round(p,ink,n*.28,.51,0,.034,1.02);
@@ -230,7 +214,7 @@ const londonPack=(()=>{
   labels.square='街区地块';
   add('square','石铺广场',p=>paving(p,false),1,null,'land');
   add('tram','有轨街道',p=>paving(p,true),1,null,'land');
-  add('park','秋日公园',park,1,null,'land');
+  ids.add('park');catalog.park='秋日公园';terrain.push('park');
   labels.avenue='马路与铁路';
   for(const [id,title,track,bend] of [
     ['avenue','马路直道',false,false],['avenueTurn','马路弯道',false,true],

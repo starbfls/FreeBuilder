@@ -254,7 +254,7 @@ function sharedWorld(remote){
   dialog.oncancel=e=>{if(busy)e.preventDefault()};
   const presets=[['空白世界',()=>[]],['初始布局',initialWorld],['湖畔',lakeside],['雾都街区',londonDistrict],
     ['金银岛',treasureDistrict],['荆棘誓约',briarDistrict],['墨染姑苏',gusuDistrict],['遗忘之地',forgottenDistrict],
-    ['雪松隘口',snowPassDistrict],['雪境颂歌',alpineDistrict],['林间牧歌',pastoralDistrict],['青岚高原',plateauDistrict],
+    ['雪松隘口',snowPassDistrict],['雪境颂歌',alpineDistrict],['林间牧歌',pastoralDistrict],['青岚高原',plateauDistrict],['永寂雪脊',snowSpineDistrict],['雪岭至林谷',passChainDistrict],
     ['潮隐之岛',shioCity],['神隐之森',shioForest],['汐见渔港',shioPort],['丰饶之岸',nileCity],['流沙王陵',nileRuins],['完整河谷',nileValley],['潟湖之门',veniceWest],['圣马可之梦',veniceEast],['完整威尼斯',veniceAll],['金塔水都',siamCity],['雨林古境',siamWild],['完整暹罗花境',siamAll]];
   for(const [name] of presets)el('option',name,$('worldPreset'));
   $('worldNew').onclick=()=>run(async()=>{

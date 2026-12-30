@@ -1,5 +1,5 @@
 const railVehicles=new Set(['cityTram','engine','passengerCoach','snowDiesel','blueCoach','freightVan']);
-const roadVehicles=new Set(['blackCab','reindeerSleigh','frostCar','frostBus','carriage','coveredWagon','cultureBus','rickshaw']);
+const roadVehicles=new Set(['smTuk','blackCab','reindeerSleigh','frostCar','frostBus','carriage','coveredWagon','cultureBus','rickshaw']);
 // Axial offsets are relative to the anchor picked by the user.
 const footprints={
   office:[[0,0]],
@@ -52,7 +52,7 @@ function placementError(data,network=planRoads(data)){
         if(!venicePack.channels[base]&&(!landmarkWater.includes(base)||venicePack.bridges[i.type]))return '请放在威尼斯运河或对应的开阔水面上';
         if(ports&&(ports.length!==2||mod6(ports[0]-ports[1])!==3))return '请选择直水道，避开弯道和汇流处';
       }
-      const lakeBuilding=nilePack.water.has(i.type)||shioPack.water.has(i.type)||(i.type==='siBoatHouse'&&index===1)||['pineLakePost','pineLakeHouse','pineIslet','lotusPavilion','lakeShrine','fisherPier'].includes(i.type);
+      const lakeBuilding=nilePack.water.has(i.type)||shioPack.water.has(i.type)||(i.type==='siBoatHouse'&&index===1)||['veFishHut','veBeacon','pineLakePost','pineLakeHouse','pineIslet','lotusPavilion','lakeShrine','fisherPier'].includes(i.type);
       const floating=['pineBuoy','pineCanoe','pineDucks','barge','tug','wupeng','suKoi','rowboat','swans','lilies','reedBed'].includes(i.type);
       if(lakeBuilding&&!landmarkWater.includes(base))return '请在湖泊、海水或纯水面上铺满建筑占地';
       if(floating&&!landmarkWater.includes(base)&&base!=='wide')return '水面装饰需要湖泊、海水、纯水面或宽河道';
@@ -60,7 +60,7 @@ function placementError(data,network=planRoads(data)){
       if(millWheel&&(!network.hydro.has(k)||network.hydro.get(k).ports.length!==2))return '请将水轮放在直河或弯河上，岸边留出三格平地';
       const dock=i.type==='thamesDock'&&index===2;
       if(dock&&!landmarkWater.includes(base))return '码头前端需要湖泊、海水或纯水面';
-      const naval=siamPack.bridges.has(i.type)||siamPack.boats.has(i.type)||amphibious&&water||venice||millWheel||dock||lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(['moonBridge','towerBridge'].includes(i.type)&&index===1);
+      const naval=i.type==='veGulls'&&water||siamPack.bridges.has(i.type)||siamPack.boats.has(i.type)||amphibious&&water||venice||millWheel||dock||lakeBuilding||floating||(tower&&water)||coastal||i.type==='steamer'||(['moonBridge','towerBridge'].includes(i.type)&&index===1);
       const route=routeFor(network,{...i,q:c.q,r:c.r});
       const vehicle=railVehicles.has(i.type)||roadVehicles.has(i.type);
       if(i.type==='steamer'&&streams.includes(base))return '窄船需要较宽的水面';

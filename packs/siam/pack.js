@@ -23,7 +23,7 @@ const siamPack=(()=>{
   for(const [id,name,c] of [
     ['smGrass','热带草甸',0x8eaa53],['smClay','赭红土',0xb96e47],['smCourt','王城石坪',0xd3bd95],
     ['smJungle','季雨密林',0x4a793d],['smPalms','椰林',0x96a654],['smBanana','芭蕉园',0x719447],
-    ['smLotus','莲花湿地',0x56a28c],['smRice','水稻田',0x93bd84],['smRock','石灰岩峰',0x6c873f]]){
+    ['smLotus','莲花湿地',0x8eaa53],['smRice','水稻田',0x93bd84],['smRock','石灰岩峰',0x6c873f]]){
     ids.add(id);catalog[id]=name;terrain.push(id);shoreSoils[id]=c;
     const build=(g,rng)=>{
       round(g,0x77523c,0,-.52,0,3.98,.54,4,6);
@@ -44,6 +44,10 @@ const siamPack=(()=>{
       siamCraft.beam(p,0x779535,[0,0,0],[0,2.52,1.31],.087);
     }
   });
+  registerProp('smFan',(g,rng)=>{
+    const fan=library.smFan.clone();fan.scale.set(.8+rng()*.33,.78+rng()*.45,1);
+    fan.rotation.y=(rng()-.5)*.8;g.add(fan);
+  });
   add('smFalls','雨林瀑布',siamNature.falls);
   labels.smPalace='金塔王城';
   add('smPalace','暹罗大王宫',siamCraft.palace,ring);
@@ -58,7 +62,7 @@ const siamPack=(()=>{
   add('smRuins','古王城遗迹',siamVillage.ruins,row);
   labels.smTeak='水上市集';
   for(const [id,name] of Object.entries({smTeak:'柚木高脚屋',smHut:'河畔竹屋',smShop:'暹罗商铺',smInn:'水上客栈',smSala:'泰式凉亭'}))
-    add(id,name,(g,r)=>house(g,id,r),one,id==='smTeak');
+    add(id,name,(g,r)=>house(g,id,r),one,true);
   add('smMarket','水上集市',(g,r)=>{
     for(const j of [-1,0,1]){
       house(group(g,j*width),j?'smStall':'smShop',r);
@@ -94,6 +98,7 @@ const siamPack=(()=>{
 
   let berm;
   function fit(m,i,plan){
+    if(i.type==='smLotus'||i.type==='smMangrove')fitWetland(m,i,plan,'smGrass');
     if(i.type==='smFalls')m.rotation.y+=Math.PI/6;
     if(i.type==='smRice'){
       if(!berm){

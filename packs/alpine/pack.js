@@ -9,13 +9,23 @@ const alpinePack=(()=>{
     if(random)registerProp(id,build);
     assets.build(id,build,12);
   }
-  for(const [id,name] of Object.entries({snowRange:'连绵雪山',snowHill:'雪麓',pineClearing:'雪松疏林',winterHeath:'冬青雪甸',rimeWood:'雾凇林',iceMeadow:'冰晶原'})){
+  for(const [id,name] of Object.entries({snowRange:'连绵雪山',knifeRidge:'刃脊雪山',windSlope:'风积雪坡',snowLip:'雪檐岩壁',highSnow:'高山雪原',snowHill:'雪麓',pineClearing:'雪松疏林',winterHeath:'冬青雪甸',rimeWood:'雾凇林',iceMeadow:'冰晶原'})){
     ids.add(id);catalog[id]=name;terrain.push(id);frost.colors[id]=frost.snow;
     if(alpineTerrain.levels[id]){
       assets.register(id,()=>alpineTerrain.range({type:id,q:0,r:0}));continue;
     }
     variedPlots.set(id,(p,rng)=>{
       frost.plot('drift',p,rng);
+      if(id==='highSnow'){
+        const bed=group(p);
+        for(let j=0;j<12;j++){
+          const a=rng()*6.28,r=rng()*2.58;
+          const dune=stone(bed,j%3?0xe1eaf5:0xf9fcff,Math.sin(a)*r,.014,Math.cos(a)*r,.71);
+          dune.scale.set(1.09+rng()*.49,.04+rng()*.077,.15+rng()*.28);
+          dune.rotation.y=.35+rng()*.13;
+        }
+        batchScenery(bed);return;
+      }
       const forest=id==='pineClearing';
       for(let j=0;j<(forest?2:id==="rimeWood"?4:6);j++){
         const a=j*2.39+rng(),r=1.3+rng()*1.23;
@@ -36,6 +46,7 @@ const alpinePack=(()=>{
     });
     assets.register(id,()=>modelFor({type:id,q:0,r:0,x:0,z:0}));
   }
+  add('snowTalus','山麓碎石群',(g,r)=>highPass.rocks(g,r,true),null,true);
   add('twinPeaks','永冬双峰 · 7格',alpinePeaks.summits,[...one,...directions]);
   add('blueCave','蓝晶冰窟 · 4格',alpinePeaks.cave,[...pair,[0,1],[1,1]]);
   add('iceFall','霜帘冰瀑 · 3格',alpinePeaks.fall,row);

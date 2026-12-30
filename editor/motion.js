@@ -32,7 +32,7 @@ const sceneryMotion=(()=>{
   const clock={value:0},materials=new Map(),templates=new Map();
   const woods=new Set(['alpForest','rimeWood','ancientFir','pineClearing','winterFir','birches','rowanWood','deadGrove','lostTree','forest','park','palms','jungle','oakwood','deadwood','elderOak',
     'oldMaple','oldOsmanthus','suBamboo','goldGrove','mapleGrove','silkGrove','bananaGrove','osmanthusGrove']);
-  const boats=new Set(['smFerry','smCanoe','smBarge','smFruit','veGondola','veRoyal','veVaporetto','veFruit','veFisher','veSail','pineBuoy','pineCanoe','egBarge','egReedBoat','egCroc','egLotus','siFerry','siSkiff','siSail','barge','tug','rowboat','wupeng','steamer','schooner','dinghy']);
+  const boats=new Set(['veTaxi','smLongtail','smKratong','smFerry','smCanoe','smBarge','smFruit','veGondola','veRoyal','veVaporetto','veFruit','veFisher','veSail','pineBuoy','pineCanoe','egBarge','egReedBoat','egCroc','egLotus','siFerry','siSkiff','siSail','barge','tug','rowboat','wupeng','steamer','schooner','dinghy']);
   const stacks={gasWorks:[4.73,8.1,-.92],tug:[-1.16,2.56,0],hunterCabin:[-1.34,5.46,-1.11],toyLodge:[width/2-1.34,7.36,-1.11],heating:[5.51,9.74,0],keeper:[-1.51,3.98,-.65],logHome:[-1.51,3.98,-.65],office:[1.08,3.94,-.42],engine:[1.45,3.15,0],steamer:[-.49,1.48,0],
     smithy:[1.36,4.52,-.86],crofter:[1.36,4.52,-.86]};
   function shaderMaterial(base,mode){
@@ -213,7 +213,7 @@ const sceneryMotion=(()=>{
       }));
     }
   }
-  const shioWind=new Set(['vePine','veCypress','veGarden','veMarsh','egPalm','egPapyrus','egRush','egFarm','egPalms','siWood','siBamboo','siGrove','siCape','siReeds','siPine','siRedpine',
+  const shioWind=new Set(['smOrchard','smMangrove','smPark','veWalkPark','veLemon','vePine','veCypress','veGarden','veMarsh','egPalm','egAcacia','egPapyrus','egRush','egFarm','egPalms','siWood','siBamboo','siGrove','siCape','siReeds','siPine','siRedpine',
     'siCedar','siCypress','siCherry','siWillow','siMaple','siGreen','siWisteria','siBambooClump','siGrass','siFern','siHydrangea','siSacred']);
   // One shared mesh per canopy type. Keep petals outside the pickable model.
   function blossomDrift(root,type){
@@ -291,6 +291,8 @@ const sceneryMotion=(()=>{
       if(mode==='vePeck')add(t=>m.rotation.z=base.z-1.16*Math.max(0,Math.sin(t*2.7+a))**4);
       if(mode==='smTrunk')add(t=>{m.rotation.z=base.z+.32*Math.sin(t*1.52+a);m.rotation.x=base.x-.29*Math.sin(t*1.17+a)});
       if(mode==='smEar')add(t=>m.rotation.y=base.y+Math.sign(m.position.x)*.34*Math.sin(2.56*t+phase));
+      if(mode==='graze')add(t=>m.rotation.z=base.z-.61*Math.max(0,Math.sin(.73*t+a))**2);
+      if(mode==='glide'){const y=m.position.y;add(t=>m.position.y=y+.104*Math.sin(1.71*t+a))}
       if(mode==='smBird')add(t=>m.rotation.x=base.x+1.41*Math.max(0,Math.sin(.96*t+a))**3);
       if(mode==='smApe')add(t=>m.rotation.z=base.z+.37*Math.sin(t*1.86+a));
       if(mode==='smPlume')add(t=>{const f=.5+.5*Math.sin(t*.72+a);m.scale.x=.22+.78*f;m.rotation.x=base.x-1.12*(1-f)});

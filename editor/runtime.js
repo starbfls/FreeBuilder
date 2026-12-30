@@ -107,7 +107,7 @@ function landscapeRuntime(world){
       const owner=plan.owners?.get(key);
       const value=plain?i:JSON.stringify([i,siamPack.decks.has(owner?.type)?owner:null,plan.routes.get(key),plan.hydro.get(key),plan.rows.get(key),
         plan.stationAxes.get(key),plan.oaks.has(key),plan.seats.get(key),plan.pads.get(key),
-        (shoreSoils[i.type]||i.type==='veLane')&&plan.blocked.has(key),
+        (shoreSoils[i.type]||alpineTerrain.rolling.has(i.type)||i.type==='veLane')&&plan.blocked.has(key),
         directions.map((_,d)=>plan.outlets.get(key+':'+d))]);
       fresh.set(key,{i,value});
       if(signatures.size&&signatures.get(key)?.value!==value)mark(i);
@@ -187,6 +187,31 @@ function landscapeRuntime(world){
       box.expandByPoint(p);p.y=relief.height(i)+6;box.expandByPoint(p);
     }
     box.expandByScalar(6);
+  }
+  // Keep CPU attributes only. A complete world key also covers neighbours,
+  // multi-cell footprints and water networks crossing chunk boundaries.
+  const panoramas=new Map(),budget=48*1024*1024;
+  let cacheBytes=0,panorama=null;
+  function selectPanorama(data){
+    const key=JSON.stringify(data);
+    panorama=panoramas.get(key)||{chunks:new Map(),bytes:0};
+    panoramas.delete(key);
+    panoramas.set(key,panorama);
+    while(panoramas.size>3)evictOldest();
+  }
+  function evictOldest(){
+    const key=panoramas.keys().next().value;
+    cacheBytes-=panoramas.get(key).bytes;
+    panoramas.delete(key);
+  }
+  function remember(chunk,geo){
+    if(!panorama)return;
+    const {position,color,normal}=geo.attributes,index=geo.index;
+    const bytes=position.array.byteLength*3+index.array.byteLength;
+    while(cacheBytes+bytes>budget&&panoramas.size>1)evictOldest();
+    if(cacheBytes+bytes>budget||panorama.chunks.has(chunk.key))return;
+    panorama.chunks.set(chunk.key,{position,color,normal,index});
+    panorama.bytes+=bytes;cacheBytes+=bytes;
   }
   function forgetFar(c){
     if(!c.far)return;
@@ -315,11 +340,11 @@ function landscapeRuntime(world){
   }
   let queue=[],pendingFrame=0,lastPaint=0;
   function cancelWork(){
-    queue=[];cancelAnimationFrame(pendingFrame);pendingFrame=0;
+    queue=[];clearTimeout(pendingFrame);pendingFrame=0;
   }
   function scheduleWork(){
     if(!queue.length||pendingFrame||loadingWorld)return;
-    pendingFrame=requestAnimationFrame(()=>{
+    pendingFrame=setTimeout(()=>{
       pendingFrame=0;
       if(loadingWorld)return;
       const end=performance.now()+8;
@@ -331,28 +356,39 @@ function landscapeRuntime(world){
           job.c.job=null;
         }
       }
-      if(complete&&(!queue.length||performance.now()-lastPaint>100)){
+      if(complete&&(!queue.length||performance.now()-lastPaint>145)){
         lastPaint=performance.now();
-        viewDirty=true;renderer.shadowMap.needsUpdate=true;draw();
+        viewDirty=true;
+        // A final shadow pass covers all new casters. Avoid repeating the
+        // full depth pass for every intermediate group during a zoom.
+        if(!queue.length)renderer.shadowMap.needsUpdate=true;
+        draw();
       }
       scheduleWork();
-    });
+    },0);
   }
   function streamView(far,shadow){
     const waiting=[],sleeping=[];
+    // Retain a small detail cache around the zoom focus even in panorama.
+    const distance=c=>c.bounds.getCenter(center).distanceToSquared(focus);
+    const center=new THREE.Vector3();
+    const warm=far?new Set([...chunks.values()].filter(c=>c.far&&!c.stale&&frustum.intersectsBox(c.bounds))
+      .sort((a,b)=>distance(a)-distance(b)).slice(0,5)):null;
     let resident=0,instances=0;
     clock++;
     for(const c of chunks.values()){
       const visible=frustum.intersectsBox(c.bounds);
       const needed=visible||!far&&shadow.intersectsBox(c.bounds);
+      c.onScreen=visible;
       if(needed){
         c.last=clock;
-        if(far?(!c.far||c.stale):!c.ready){
-          if(!c.job||c.job.far!==far)c.job={c,far,task:far?bake(c):detail(c)};
+        const coarse=far&&!warm.has(c);
+        if(coarse?(!c.far||c.stale):!c.ready){
+          if(!c.job||c.job.far!==coarse)c.job={c,far:coarse,task:coarse?bake(c):detail(c)};
           waiting.push(c.job);
         }else c.job=null;
       }else c.job=null;
-      if(c.entries.size&&(!needed||far&&c.far)&&!c.entries.has(slots[selected]))sleeping.push(c);
+      if(c.entries.size&&(!needed||far&&c.far&&!warm.has(c))&&!c.entries.has(slots[selected]))sleeping.push(c);
       c.node.visible=needed&&(!far||!c.far)&&!!c.ready;
       if(c.far)c.far.visible=visible&&!c.node.visible;
       if(visible){
@@ -366,7 +402,7 @@ function landscapeRuntime(world){
       if(resident<=512&&(far||c.bounds.distanceToPoint(focus)<span*4+80))continue;
       resident-=c.entries.size;instances-=c.pool.count();unload(c);
     }
-    queue=waiting.sort((a,b)=>a.c.bounds.distanceToPoint(focus)-b.c.bounds.distanceToPoint(focus));
+    queue=waiting.sort((a,b)=>Number(b.far)-Number(a.far)||Number(b.c.onScreen)-Number(a.c.onScreen)||distance(a.c)-distance(b.c));
     Object.assign(stats,{resident,instances,pending:queue.length});
     scheduleWork();
   }
@@ -384,6 +420,14 @@ function landscapeRuntime(world){
   }
   function* bake(chunk){
     if(chunk.far&&!chunk.stale)return;
+    const saved=panorama?.chunks.get(chunk.key);
+    if(saved){
+      const geo=new THREE.BufferGeometry();
+      for(const key of ['position','normal','color'])geo.setAttribute(key,saved[key]);
+      geo.setIndex(saved.index);
+      installOverview(chunk,geo);stats.cacheHits++;
+      return;
+    }
     const xyz=[],rgb=[],idx=[],v=new THREE.Vector3(),size=new THREE.Vector3();
     const cells=new Map();
     function append(m){
@@ -395,6 +439,26 @@ function landscapeRuntime(world){
       if(Math.max(size.x,size.y,size.z)*m.matrixWorld.getMaxScaleOnAxis()<.46)return;
       cells.clear();
       const tint=m.material.color,indices=geo.index?.array;
+      const rock=m.material.userData.overviewRock;
+      const tone=new THREE.Color();
+      function paint(j){
+        if(rock){
+          const slope=Math.abs(geo.attributes.normal.getY(j));
+          const grain=.945+.026*Math.sin(v.x*.77+v.z*.41+v.y*1.31)
+            +.029*Math.cos(v.z*1.19-v.x*.55+Math.sin(v.x*.37)*2);
+          tone.setHex(rock==='snow'?0x616d80:0x827565);
+          if(rock==='spring'){
+            const snow=THREE.MathUtils.smoothstep(geo.attributes.snowLine.getX(j)+.063*Math.sin(v.x*.21+v.z*.36)+.11*THREE.MathUtils.smoothstep(position.getY(j),2.4,6.8),.37,.64);
+            tone.lerp(slate,snow);toneTop.setHex(0x84984d).lerp(white,snow);
+          }
+          if(rock==='spring')tone.lerp(toneTop,Math.max(THREE.MathUtils.smoothstep(slope,.58,.77),THREE.MathUtils.smoothstep(position.getY(j),6.2,8.2)));
+          else if(rock!=='cliff')tone.lerp(toneTop,THREE.MathUtils.smoothstep(slope,.46,.78));
+          rgb.push(tone.r*grain,tone.g*grain,tone.b*grain);
+        }else if(color)rgb.push(color.getX(j),color.getY(j),color.getZ(j));
+        else rgb.push(tint.r,tint.g,tint.b);
+      }
+      const slate=rock==='spring'&&new THREE.Color(0x626979),white=rock==='spring'&&new THREE.Color(0xe4ecf7);
+      const toneTop=rock&&new THREE.Color(rock==='snow'?0xe2eaf3:0x729655);
       const grid=geo.userData.detailGrid,fan=grid&&(grid+1)*(grid+2)/2;
       const map=new Int32Array(position.count),step=streaming?(grid?2:1):grid?3:2;
       // Preserve top/bottom normals on thin bases and exact shared water rims.
@@ -403,16 +467,14 @@ function landscapeRuntime(world){
         v.fromBufferAttribute(position,j).applyMatrix4(m.matrixWorld);
         if(exact||grid&&j%fan>=fan-grid-1){
           map[j]=xyz.length/3;xyz.push(v.x,v.y,v.z);
-          if(color)rgb.push(color.getX(j),color.getY(j),color.getZ(j));
-          else rgb.push(tint.r,tint.g,tint.b);
+          paint(j);
           continue;
         }
         const key=Math.round(v.x*step)*1048576+Math.round(v.z*step)*1024+Math.round(v.y*step);
         let id=cells.get(key);
         if(id===undefined){
           id=xyz.length/3;cells.set(key,id);xyz.push(v.x,v.y,v.z);
-          if(color)rgb.push(color.getX(j),color.getY(j),color.getZ(j));
-          else rgb.push(tint.r,tint.g,tint.b);
+          paint(j);
         }
         map[j]=id;
       }
@@ -423,14 +485,21 @@ function landscapeRuntime(world){
     }
     for(const rec of streaming?chunk.rows:chunk.entries){
       const i=rec.i;
-      if(streaming&&!relief.level(i)&&['grass','meadow','vePave'].includes(i.type)&&!livePlan.routes.has(hexKey(i))){
+      // Only a fully surrounded stretch of sea has no shoreline or rim.
+      const ocean=streaming&&i.type==='sea'&&!relief.level(i)&&directions.every((_,d)=>{
+        const adjacent=livePlan.bases.get(neighbour(i,d));
+        return adjacent?.type==='sea'&&!relief.level(adjacent);
+      });
+      const garden=streaming&&gardens.has(i.type);
+      if(streaming&&!relief.level(i)&&(ocean||garden||['grass','meadow','vePave'].includes(i.type))&&!livePlan.routes.has(hexKey(i))&&!livePlan.seats.has(hexKey(i))){
         const p=centre(i.q,i.r),base=xyz.length/3;
-        const tint=new THREE.Color(i.type==='vePave'?0xbba996:i.type==='grass'?0x94a95e:0x9dae63);
+        const tint=new THREE.Color(ocean?0x227e80:garden?shoreSoils[i.type]:i.type==='vePave'?0xbba996:i.type==='grass'?0x94a95e:0x9dae63);
         for(let j=0;j<6;j++){
           const x=p.x+4*Math.sin(j*step),z=p.z+4*Math.cos(j*step);
-          xyz.push(x,0,z);rgb.push(tint.r,tint.g,tint.b);
+          xyz.push(x,ocean ? .042 : 0,z);rgb.push(tint.r,tint.g,tint.b);
           if(j>=2)idx.push(base,base+j-1,base+j);
         }
+        if(ocean){yield;continue}
         for(let j=0;j<6;j++){
           const a=base+j,b=base+(j+1)%6;
           const d=mod6(j-1);
@@ -440,6 +509,21 @@ function landscapeRuntime(world){
             xyz.push(xyz[n*3],y,xyz[n*3+2]);rgb.push(.23,.18,.12);
           }
           idx.push(k,k+1,k+2,k+2,k+1,k+3);
+        }
+        if(garden&&!livePlan.blocked.has(hexKey(i))){
+          const rng=randomSource(variantFor(i)),start=rng()*6.28;
+          const crowns=i.type==='park'?[0xac512e,0xc58a39,0x985032]:[0x476447,0x72804a,0x415944];
+          for(let k=0;k<3;k++){
+            const angle=start+2.094*k,x=p.x+2*Math.cos(angle),z=p.z+2*Math.sin(angle);
+            const top=2.6+rng()*2.2,b=xyz.length/3;
+            tint.setHex(crowns[k]);
+            for(const y of [0,top]){xyz.push(x,y,z);rgb.push(tint.r,tint.g,tint.b)}
+            for(let j=0;j<6;j++){
+              xyz.push(x+1.12*Math.sin(j*step),top*.46,z+1.12*Math.cos(j*step));
+              rgb.push(tint.r,tint.g,tint.b);
+              idx.push(b+1,b+2+j,b+2+(j+1)%6,b,b+2+(j+1)%6,b+2+j);
+            }
+          }
         }
         yield;continue;
       }
@@ -453,6 +537,10 @@ function landscapeRuntime(world){
     geo.setAttribute('position',new THREE.Float32BufferAttribute(xyz,3));
     geo.setAttribute('color',new THREE.Float32BufferAttribute(rgb,3));
     geo.setIndex(idx);geo.computeVertexNormals();
+    remember(chunk,geo);
+    installOverview(chunk,geo);
+  }
+  function installOverview(chunk,geo){
     forgetFar(chunk);chunk.stale=false;
     chunk.far=new THREE.Mesh(geo,bankMaterial);
     chunk.far.visible=false;world.add(chunk.far);
@@ -500,6 +588,9 @@ function landscapeRuntime(world){
     if(streaming!==large||order&&large){
       clearWorld();streaming=large;samePlan=false;
     }
+    panorama=null;
+    stats.cacheHits=0;
+    if(large&&order)selectPanorama(data);
     stats.streaming=large;
     if(large){
       for(const c of chunks.values())c.job=null;

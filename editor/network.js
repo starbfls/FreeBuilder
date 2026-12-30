@@ -114,6 +114,32 @@ function planRoads(data){
   const levelAt=k=>decks.get(k)??relief.level(bases.get(k));
   const mountains=alpineTerrain.terrainPlan(data,bases);
   const hydro=waterGraph(bases,routes,mountains.outlets);
+  // A transverse bridge meets a hex corner. Either adjacent bank edge
+  // can receive a road. Record only actual connections for the landing mesh.
+  const approaches=new Map();
+  for(const [key,i] of owners){
+    if(!siamPack.bridges.has(i.type)&&!venicePack.bridges[i.type])continue;
+    const link=hydro.get(key);
+    if(link?.ports.length!==2||mod6(link.ports[0]-link.ports[1])!==3)continue;
+    for(let d=0;d<6;d++){
+      if(link.ports.includes(d))continue;
+      const bank=neighbour(i,d),base=bases.get(bank),back=mod6(d+3);
+      const path=routes.get(bank);
+      const road=path&&rails(path.i.surface)?path.crossing:path;
+      if(!base||!road||isWater(base.type)||relief.level(base)!==relief.level(bases.get(key)))continue;
+      if(road.ports&&!road.ports.includes(back))continue;
+      sockets.set(bank+':'+back,road.i.surface);
+      if(!approaches.has(key))approaches.set(key,[]);
+      approaches.get(key).push({d,road,back});
+    }
+  }
+  // A through route takes precedence over other streets near the same corner.
+  for(const [key,links] of approaches){
+    const through=links.find(a=>links.some(b=>mod6(a.d-b.d)===3));
+    if(!through)continue;
+    for(const a of links)if(a.d%3!==through.d%3)sockets.delete(hexKey(a.road.i)+':'+a.back);
+    approaches.set(key,links.filter(a=>a.d%3===through.d%3));
+  }
   for(const [key,plan] of paths){
     const {i}=plan,base=bases.get(key);
     if(!base)return fail('请先铺设地形');
@@ -209,5 +235,5 @@ function planRoads(data){
   const oaks=new Set(data.filter(i=>i.type==='elderOak').map(hexKey));
   const stationAxes=new Map(data.filter(i=>['summitTerminus','northStation','christmasStation','highlandStation','jiangnanStation'].includes(i.type))
     .flatMap(i=>occupied(i).map(c=>[hexKey(c),i.rot])));
-  return {bases,routes,hydro,oaks,pads,blocked,owners,rows:buildingRows.index(data),...mountains,stationAxes,error:''};
+  return {bases,routes,hydro,approaches,oaks,pads,blocked,owners,rows:buildingRows.index(data),...mountains,stationAxes,error:''};
 }

@@ -2,7 +2,7 @@
 const relief=(()=>{
   const defaults={upland:1,tableland:2,headland:3};
   const green=new Set(['firHill','greenRange']);
-  const names={alpGrass:'冷翠草甸',alpForest:'山麓针叶林',upland:'缓升台地',tableland:'连片高原',headland:'岩顶高台',firHill:'青翠丘陵',greenRange:'苍绿山脊'};
+  const names={passMeadow:'高山花甸',thawRidge:'残雪山脊',passTalus:'碎石缓坡',passShrub:'高山灌木丛',hayShelter:'山间干草棚',alpGrass:'冷翠草甸',alpForest:'山麓针叶林',upland:'缓升台地',tableland:'连片高原',headland:'岩顶高台',firHill:'青翠丘陵',greenRange:'苍绿山脊'};
   const level=i=>i?.altitude??defaults[i?.type]??0;
   const height=i=>1.5*level(i);
   function meadow(p,rng,forest=false){
@@ -25,6 +25,7 @@ const relief=(()=>{
   }
   // Sample strata in world space so the grain continues around hex corners.
   const rockMaterial=new THREE.MeshStandardMaterial({roughness:.96});
+  rockMaterial.userData.overviewRock='cliff';
   rockMaterial.customProgramCacheKey=()=> 'relief-rock-v2';
   rockMaterial.onBeforeCompile=shader=>{
     const vary='varying vec3 rockWorld; varying vec3 rockEdge;\n';
@@ -157,7 +158,7 @@ const relief=(()=>{
     let y=height(base);
     if(shioTown.profiles[i.type])return y+shioTown.pad(base,i.type,0);
     if(routeItem(i)||railVehicles.has(i.type)||roadVehicles.has(i.type))return y+(routeFor(plan,i)?.lift||0);
-    if(!isTile(i)&&!footprints[i.type]&&(alpineTerrain.levels[base.type]||landforms.field(base))){
+    if(!isTile(i)&&!footprints[i.type]&&(alpineTerrain.rolling.has(base.type)||alpineTerrain.levels[base.type]||landforms.field(base))){
       const slope=plan.slopeMap?.get(hexKey(i));
       if(slope){
         const origin=centre(i.q,i.r);
@@ -170,6 +171,7 @@ const relief=(()=>{
     return y;
   }
   for(const [type,name] of Object.entries(names)){
+    if(['passMeadow','thawRidge','passTalus','passShrub','hayShelter'].includes(type))continue;
     terrain.push(type);catalog[type]=name;
     if(green.has(type)){assets.register(type,()=>alpineTerrain.range({type,q:0,r:0}));continue}
     const make=(g,rng)=>meadow(g,rng,type==='alpForest');
@@ -185,107 +187,3 @@ const relief=(()=>{
   }
   return {names,level,height,cliffs,surface};
 })();
-
-// The high lake drains east through two drops into the forest basin.
-function plateauDistrict(){
-  const data=[],rng=randomSource(581);
-  for(let r=-6;r<=5;r++)for(let q=-10;q<=10;q++){
-    const x=q+r*.5;
-    if(Math.abs(x)>8-Math.max(0,Math.abs(r)-3)*.95)continue;
-    const west=x<-.7;
-    const terrace=west?3:x<1.6?1:0;
-    let altitude=terrace,type='alpGrass';
-    if(r<=-4){
-      type=r===-6||r===-5&&x<2?'snowRange':'greenRange';
-      altitude=1;
-    }else if(r===-3||Math.abs(x)>6.7){
-      type='firHill';
-      altitude=r===-3?1:terrace;
-    }else if(r===0&&q>=-5&&q<=4){
-      type=q<-1||q>1?'lake':'river';
-    }else if((r===-1||r===-2)&&((q>=-4&&q<=-1)||(q>=3&&q<=5))){
-      type='lake';
-    }else if(r===1&&q>=-5&&q<=4){
-      type='alpGrass';
-    }else{
-      if(r>=3)altitude=Math.max(0,terrace-(r-2));
-      if(x<-5&&r<0)altitude=4;
-      type=rng()<(r>=3?.56:.35)?'alpForest':['alpGrass','upland','tableland','headland'][Math.min(3,altitude)];
-    }
-    // A straight alpine line crosses the ravine between two rock spurs.
-    const railway=r===3&&q>=-8&&q<=4;
-    const walk=r===2&&q>=-7&&q<=-4;
-    if(railway){
-      altitude=q>=-5&&q<=-1?0:4;
-      type=altitude===0?(q<-3?'stoneGorge':'greenGorge'):
-        q===-8||q===3||q===4?'greenRange':q===-7?'firHill':'alpGrass';
-    }else if(walk){
-      altitude=4;type='headland';
-    }else if(r===4&&q>=-5&&q<=-1){
-      altitude=0;type=q===-4||q===-2?'greenGorge':'alpGrass';
-    }else if(r===5&&q>=-5&&q<=-2){
-      altitude=0;type='alpGrass';
-    }else if(r>=4&&x>1&&x<6){
-      type=x<3?'ryeSteps':x<4.8?'teaSteps':'riceSteps';
-      altitude=0;
-    }
-    if(q===-3&&r>=1){type='river';altitude=r<=2?3:0}
-    if(r===2&&q>=-2&&q<=-1){type='headland';altitude=3}
-    if(r===-1&&q===2||r===4&&q===-6)type='alpGrass';
-    const base={...tile(q,r,type),altitude};
-    if(isWater(type))base.ground={type:r>=3?'greenGorge':'alpGrass',rot:0};
-    data.push(base);
-    if(railway)data.push(makePath(q,r,'rail'));
-    else if(walk)data.push(makePath(q,r,'ledge','straight'));
-    else if(r===1&&q>=-5&&q<=4){
-      data.push(makePath(q,r,'stone'));
-      if(q===-4||q===3)data.push({...tile(q,r,'bench',3),z:-2.1});
-    }else if(type==='firHill'||type==='alpGrass'&&rng()<.28&&!(r===-1&&q===2||r===4&&q===-6)){
-      for(let k=0;k<(type==='firHill'?2:1);k++){
-        const a=k*3+rng()*.65;
-        data.push({...tile(q,r,'pine'),x:Math.cos(a)*1.61,z:Math.sin(a)*1.61});
-      }
-    }
-  }
-  // Replace the planting as well as the ground when repurposing existing cells.
-  function reshape(q,r,type,altitude){
-    const base=data.find(t=>isTile(t)&&t.q===q&&t.r===r);
-    if(!base){data.push({...tile(q,r,type),altitude});return}
-    Object.assign(base,{type,altitude});
-    for(let n=data.length-1;n>=0;n--){
-      const t=data[n];
-      if(t.q===q&&t.r===r&&t.type==='pine')data.splice(n,1);
-    }
-  }
-  // Descend west of the tunnel. Level landings separate the four grades.
-  for(let n=1;n<=9;n++){
-    const q=-8-n,altitude=4-Math.floor(n/2);
-    reshape(q,3,'pfMeadow',altitude);
-    data.push(makePath(q,3,'rail'));
-    for(const r of [2,4,5,1]){
-      const x=q+(r<3?1:0);
-      if(data.some(t=>isTile(t)&&t.q===x&&t.r===r))continue;
-      const ridge=r<3;
-      const type=r===1?'firHill':r===2?(n===5?'pfLarches':'pfSpruces'):
-        r===4?'pfFlowers':n===6||n===8?'pfMeadow':n===3?'pfBeeches':'pfLarches';
-      data.push({...tile(x,r,type),altitude:Math.max(0,altitude+(ridge?1:-1))});
-      if(r===1&&n%3!==2)data.push({...tile(x,r,n%4?'pfSpruce':'pfLarch'),x:rng()*2.4-1.2,z:rng()*2-1});
-    }
-  }
-  data.push(tile(-11,4,'pfLookout'),tile(-14,4,'pfFarm'),tile(-16,4,'pfHorse'));
-  // East path meets the station's rear steps on the upper landing.
-  for(const [q,r,h] of [[6,2,4],[6,1,3],[5,1,2],[4,1,1]]){
-    reshape(q,r,'pfMeadow',h);
-    if(q!==4)data.push(makePath(q,r,'dirt'));
-  }
-  for(const [q,r,h,type] of [[5,2,4,'pfSign'],[6,0,2,'pfShrine']]){
-    reshape(q,r,'pfFlowers',h);
-    data.push(tile(q,r,type));
-  }
-  reshape(5,3,'alpGrass',4);
-  data.push(tile(5,3,'summitTerminus'));
-  data.push(tile(-3,-1,'rowboat',1),tile(3,0,'rowboat',4),
-    tile(2,-1,'apiary',2),tile(-6,4,'camp'),
-    tile(-2,3,'engine'),tile(-3,3,'passengerCoach'));
-  return data;
-}

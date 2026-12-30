@@ -6,7 +6,7 @@ const shioTown=(()=>{
     const tall=kind==='shop';
     const w=kind==='hall'?7.8:farm?4.6:fish?3.7:4.22,d=temple?3.58:3.26;
     const c=temple?red:wood,h=temple?2.84:tall?3.47:fish?1.98+rng()*.49:2.14;
-    const cloth=tall?0x29495b:0;
+    const cloth=tall?[0x29495b,0x854039,0x496353,0x65486b][Math.floor(rng()*4)]:0;
     const variation=rng(),roofTone=temple?tile:variation<.38?0x48555c:variation<.72?tile:0x494647;
     const plaster=temple?white:[0xd8bc90,0xe2ceb2,0xe8dbc6][Math.floor(rng()*3)];
     box(g,stoneGrey,0,.14,0,w+.46,.35,d+.46);
@@ -32,8 +32,31 @@ const shioTown=(()=>{
       }
     }
     roof(g,h+.1,w+1.24,d+1.28,farm?2.15:temple?1.76:1.13,farm?0x9e7945:roofTone,farm?.39:.65);
+    // Exposed rafter tails, layered lintels and joinery on both eaves.
+    for(const s of [-1,1]){
+      const eave=group(g,0,h-.06,s*d/2);
+      eave.rotation.y=s<0?Math.PI:0;
+      box(eave,c,0,0,.18,w+.32,.114,.28);
+      for(let j=-6;j<=6;j++){
+        const x=j*w/13;
+        box(eave,temple?red:oak,x,.061,.331,.089,.092,.61);
+        box(eave,temple?gilt:white,x,.061,.641,.083,.073,.023);
+        if(temple&&j%2===0)for(let n=0;n<3;n++)
+          box(eave,n===1?white:red,x,-.32+n*.105,.126+n*.065,.21+n*.13,.097,.25+n*.084);
+      }
+    }
+    if(fish||farm){
+      const rack=group(g,-1.34,.04,2.19);
+      for(const s of [-1,1])box(rack,oak,s*.51,.42,0,.072,.85,.079);
+      for(let j=-3;j<=3;j++)box(rack,wood,j*.159,.79,0,.135,.066,.61);
+      for(let j=0;j<4;j++)stone(rack,fish?0x86a8aa:0xc79548,j*.245-.36,.91,0,.106).scale.set(.72,.6,2.23);
+    }
     if(farm)for(let j=-2;j<=2;j++)box(g,wood,j*.55,h+2.3,0,.12,.13,1.14);
     if(tall){
+      for(const s of [-1,1]){
+        box(g,oak,s*1.94,1.06,1.89,.089,1.93,.105);
+        for(let j=0;j<5;j++)box(g,wood,s*1.94,.39+j*.28,1.89,.14,.05,.14);
+      }
       roof(g,1.92,w+.79,d+1.47,.65);
       rail(group(g,0,2.07,d/2+.26),w,wood);
     }

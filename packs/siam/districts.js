@@ -82,6 +82,19 @@ function siamRegion(north){
     }
     put(1,11,'smEgret');put(4,13,'smFan');put(-3,13,'smEgret');
   }
+  for(const i of bases.values()){
+    const x=i.q+Math.floor(i.r/2),r=i.r,k=hexKey(i);
+    if(busy.has(k)||Math.abs(i.q-riverQ(r))<2)continue;
+    const seed=variantFor(i);
+    if(i.type==='smCourt'){
+      if(x===7||r===8||r===6)continue;
+      if(seed%4===0)i.type='smPalms';
+      else if(seed%3===0)put(x,r,'smFlower');
+      else if(seed%5===1)put(x,r,x<0?'smFruitStand':'smFan');
+    }else if(i.type==='smGrass'&&seed%3===0){
+      i.type=north?'smJungle':seed%2?'smPalms':'smBanana';
+    }else if(i.type==='smClay'&&seed%4===1)put(x,r,'smFan');
+  }
   return [...bases.values(),...props];
 }
 function siamCity(){return siamRegion(false)}

@@ -31,6 +31,16 @@ function shioRegion(radius,seed,land){
       if(i.type!=='siMoss'||i.altitude)continue;
       if(directions.some((_,d)=>grid.get(neighbour(i,d))?.type==='sea'))i.type=rng()<.5?'siPebble':'siBeach';
     }
+    // Keep streets, temple stairs and building footprints clear.
+    const taken=new Set(objects.flatMap(o=>occupied(o).map(hexKey)));
+    for(const base of grid.values()){
+      if(taken.has(hexKey(base)))continue;
+      const n=variantFor(base);
+      if(base.type==='siMoss'&&n%3===0)
+        put(base.q,base.r,radius===7?(n%2?'siFern':'siHydrangea'):n%2?'siMaple':'siGreen',n%6);
+      if(radius===6&&['siAsh','siPebble'].includes(base.type)&&n%3===1)
+        put(base.q,base.r,n%2?'siGrass':'siDry',n%6);
+    }
     return [...grid.values(),...objects];
   }
   return {grid,set,put,build,path,finish};

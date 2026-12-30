@@ -103,12 +103,24 @@ function veniceRegion(east){
     const shores=directions.map((_,d)=>grid.get(neighbour(i,d))?.type);
     const shore=shores.some(t=>venicePack.channels[t]);
     const v=rng();
-    if(v<.12){i.type=v<.067?'veGarden':'vePiazza';continue}
+    if(v<(shore?.17:.31)){
+      if(v<.10){i.type='veGarden';continue}
+      put(i.q,i.r,['veTables','veWell','veLinen','vePine','vePergola'][Math.floor(rng()*5)]);
+      grid.get(k).type='vePiazza';continue;
+    }
     const type=v>.82&&!shore?['veLamp','veLinen','veTables','veCypress','vePigeons'][Math.floor(rng()*5)]:
       homes[mod6(i.q+3*i.r)+Math.floor(rng()*3)];
     const rot=shores.slice(1,3).some(t=>isWater(t))?3:0;
     put(i.q,i.r,type,rot);
-    if(buildingRows.has(type))props.at(-1).variant=Math.floor(rng()*8);
+    if(buildingRows.has(type))props.at(-1).variant=Math.floor(rng()*24);
+  }
+  // Keep the piazza centre and the approaches clear. Furnish its perimeter.
+  for(const i of grid.values()){
+    const k=hexKey(i);
+    if(i.type!=='vePiazza'||busy.has(k))continue;
+    if(i.r===4||i.q===9)put(i.q,i.r,i.q%2?'veTables':'veLamp');
+    else if(i.r===1)put(i.q,i.r,'vePergola');
+    grid.get(k).type='vePiazza';
   }
   return [...grid.values(),...props];
 }

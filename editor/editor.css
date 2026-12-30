@@ -54,6 +54,8 @@ button{padding:8px 6px;font-size:12px}nav{gap:2px}
 
 footer{flex-wrap:wrap}
 
+.atlasLink{padding:9px 10px;border:1px solid #315c5150;border-radius:10px;text-decoration:none;background:#eef0df;font:14px system-ui}
+.atlasLink:hover{border-color:#315c51}
 #worlds{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header nav{flex-wrap:wrap;justify-content:flex-end}
 #worldDialog{width:min(920px,94vw);max-height:88dvh;border:1px solid #b7c2ae;border-radius:20px;background:#faf9ef;color:#284b42;padding:20px}

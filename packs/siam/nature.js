@@ -138,7 +138,7 @@ const siamNature=(()=>{
       }
     }
     if(id==='smLotus')for(let j=0;j<28;j++){
-      const r=rng()*3.05,p=group(g,r*Math.sin(j*2.4),.036+.002*j,r*Math.cos(j*2.4));
+      const r=rng()*2.21,p=group(g,r*Math.sin(j*2.4),.059+.002*j,r*Math.cos(j*2.4));
       const radius=.28+rng()*.28;
       p.rotation.y=j*1.47;
       mesh(p,new THREE.CylinderGeometry(radius,radius*.92,.038,13,1,false,.15,5.98),green[j%4],0,0,0);

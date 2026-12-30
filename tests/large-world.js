@@ -18,8 +18,12 @@
    }
    return nodes+'/'+tris;
  };
+ const readyBy=performance.now()+30000;
+ while((document.body.inert||loadingWorld||!$('worlds').textContent.includes('世界1'))&&performance.now()<readyBy)await pause(100);
+ check(!document.body.inert&&!loadingWorld,'world startup '+$('sync').textContent);
  const original=veniceAll();
  await shared.importWorld(original,'原版威尼斯');
+ check(items.length===original.length,'import '+$('sync').textContent+' '+$('worldNotice').textContent);
  span=30;focus.set(0,0,0);draw();
  const reference=geometry();
 
@@ -36,6 +40,20 @@
    check(items.length===count&&runtime.stats.overview&&beats,'load '+count);
    const report={count,load:Math.round(performance.now()-start),gap:Math.round(gap),calls:runtime.stats.calls,tri:runtime.stats.triangles};
    if(count===15000){
+     // Reopen a saved panorama through the same UI used by a world switch.
+     await shared.flush();
+     await shared.importWorld([tile(0,0,'grass')],'缓存测试');
+     $('worlds').click();
+     for(let n=0;n<200&&(!$('worldDialog').open||$('worldDialog').inert);n++)await pause(50);
+     const saved=[...$('worldList').children].find(c=>c.textContent.includes('混合15000'));
+     const started=performance.now();
+     saved.querySelector('button').click();
+     for(let n=0;n<1200&&$('worldDialog').open;n++)await pause(16);
+     await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+     report.restore=Math.round(performance.now()-started);
+     report.cacheHits=runtime.stats.cacheHits;
+     check(items.length===count&&runtime.stats.overview&&report.cacheHits>0,'panorama cache');
+     check(runtime.stats.triangles===report.tri,'changed panorama');
      const down=new THREE.Raycaster(new THREE.Vector3(0,70,0),new THREE.Vector3(0,-1,0));
      check(runtime.pick(down)?.index>=0,'overview picking');
    }

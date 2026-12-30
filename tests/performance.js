@@ -76,9 +76,21 @@
       check(!connected.error&&connected.routes.get(hexKey(data[3])).lift===4.5,'missing bridge at turn '+turn);
     }
   }
+  function checkMountainSeams(){
+    const data=[tile(0,0,'passMeadow'),tile(1,0,'firHill'),tile(0,1,'thawRidge')];
+    data.forEach((i,n)=>i.altitude=3+n);
+    const plan=planRoads(data);
+    const [west,east]=data.map(i=>alpineTerrain.sampler(i,plan));
+    for(let n=-8;n<=8;n++){
+      const a=west(width/2,n/4)+relief.height(data[0]);
+      const b=east(-width/2,n/4)+relief.height(data[1]);
+      check(Math.abs(a-b)<1e-5&&Math.abs(west.cover-east.cover)<1e-5,'alpine seam '+n);
+    }
+  }
   function rotations(){
+    checkMountainSeams();
     const presets=[initialWorld,londonDistrict,treasureDistrict,briarDistrict,gusuDistrict,
-      forgottenDistrict,snowPassDistrict,alpineDistrict,plateauDistrict,pastoralDistrict,shioCity,shioForest,shioPort];
+      forgottenDistrict,snowPassDistrict,alpineDistrict,snowSpineDistrict,passChainDistrict,plateauDistrict,pastoralDistrict,shioCity,shioForest,shioPort];
     let count=0;
     for(const make of presets){
       const source=upgradeMap(make());
@@ -87,18 +99,46 @@
         const label=make.name+' turn '+turn;
         if(!valid(data))throw Error(label+' '+placementError(data));
         count++;
-        if(make!==plateauDistrict&&make!==pastoralDistrict)continue;
+        if(make===snowSpineDistrict){
+          check(data.every(i=>isTile(i)?relief.level(i)>=2:i.type==='snowTalus'),label+' natural ridge');
+          continue;
+        }
+        if(make!==plateauDistrict&&make!==passChainDistrict&&make!==pastoralDistrict)continue;
         const plan=planRoads(data);
-        if(make===plateauDistrict){
+        if(make===plateauDistrict||make===passChainDistrict){
           const routes=[...plan.routes.values()];
           const spans=routes.filter(p=>p.lift&&p.i.surface==='rail');
           check(spans.length===5&&spans.every(p=>p.lift===6&&p.style==='masonry'),label+' viaduct');
           const station=data.find(i=>i.type==='summitTerminus');
           const entry=plan.routes.get(neighbour(station,turn+3));
-          check(entry?.ports.includes(turn)&&entry.tunnel==='bore',label+' station entry');
-          const previous=plan.routes.get(neighbour(entry.i,turn+3));
-          check(entry.mouths.length===1&&entry.mouths.includes(turn)&&
-            previous.mouths.length===1&&previous.mouths.includes(mod6(turn+3)),label+' portals');
+          check(entry?.ports.includes(turn)&&!entry.tunnel,label+' open station entry');
+          const tunnels=routes.filter(p=>p.tunnel==='bore');
+          check(tunnels.length===2&&tunnels.every(p=>p.mouths.length===1)&&
+            tunnels.some(p=>p.mouths.includes(turn))&&tunnels.some(p=>p.mouths.includes(mod6(turn+3))),label+' portals');
+          // Follow both the sockets and the rendered deck heights, bend by bend.
+          const visited=new Set();
+          let current=entry,back=turn;
+          while(current){
+            const key=hexKey(current.i);
+            check(!visited.has(key)&&current.ports.length===2&&current.ports.includes(back),label+' railway '+key);
+            visited.add(key);
+            const d=current.ports.find(d=>d!==back),next=plan.routes.get(neighbour(current.i,d));
+            if(!next){
+              if(make===passChainDistrict){
+                const stop=plan.owners.get(neighbour(current.i,d));
+                check(stop?.type==='summitTerminus'&&stop!==station&&stop.rot===d,label+' forest station');
+                check(relief.level(plan.bases.get(key))===relief.level(plan.bases.get(hexKey(stop))),label+' forest platform height');
+              }
+              break;
+            }
+            back=mod6(d+3);
+            const height=(p,end)=>relief.height(plan.bases.get(hexKey(p.i)))+(p.lift||0)+(p.rises?.[end]||0);
+            check(next.i.surface==='rail'&&height(current,d)===height(next,back),label+' deck gap '+key);
+            current=next;
+          }
+          check(visited.size===(make===plateauDistrict?18:20),label+' feeder length');
+          check(routes.some(p=>p.lift&&plan.hydro.get(hexKey(p.i))?.ports.length===2),label+' creek under bridge');
+          check(plan.routes.get(neighbour(station,turn+1))?.ports.includes(mod6(turn+4)),label+' rear footpath');
         }else{
           const mill=data.find(i=>i.type==='pfSawmill');
           const stream=plan.hydro.get(hexKey(mill));
@@ -117,6 +157,41 @@
       }
     }
     report.rotations=count;
+  }
+  function gardenChecks(){
+    const types=['park','veGarden','veWalkPark','smPark'];
+    for(const id of types){
+      for(let rot=0;rot<6;rot++){
+        const a={...tile(0,0,id,rot),variant:11},b=tile(1,0,id),road=tile(-1,0,'grass');
+        const data=[a,b,road,makePath(-1,0,'stone')],plan=planRoads(data);
+        const edges=gardens.edges(a,plan);
+        check(edges[mod6(-rot)]==='p'&&gardens.edges(b,plan)[3]==='p','park seam '+id);
+        check(gardens.access(a,plan,edges)?.d===mod6(3-rot),'park entrance '+id);
+        const g=gardens.model(a,plan);
+        check(g===gardens.model(JSON.parse(JSON.stringify(a)),plan),'unstable park');
+        check(g!==gardens.model({...a,variant:12},plan),'identical garden variant');
+        check(gardens.model(a,planRoads([...data,makePath(0,0,'stone')])).children.length===3,'park road collision');
+      }
+    }
+    for(const [type,base] of [['veBeacon','sea'],['veFishHut','lake'],['veTaxi','sea'],
+      ['smKratong','lake'],['smLongtail','lake'],['smVillage','lake'],['smForestBuddha','smGrass'],
+      ['veFormal','vePave'],['veBurano','vePave'],['smRoyalGarden','smGrass'],['smBazaar','smClay']]){
+      for(let n=0;n<6;n++){
+        const prop=tile(0,0,type,n);
+        const data=[...occupied(prop).map(c=>tile(c.q,c.r,base)),prop];
+        check(!placementError(data),'placement '+type);
+        const obj=buildItem(prop,planRoads(data));
+        check(Number.isFinite(new THREE.Box3().setFromObject(obj).max.y),'bounds '+type);
+      }
+    }
+    check(!placementError([tile(0,0,'smGrass'),makePath(0,0,'stone'),tile(0,0,'smTuk')]),'tuk road');
+    for(const [type,water] of [['smMangrove','lake'],['veShoal','sea']]){
+      const a=tile(0,0,type),b=tile(1,0,water),plan=planRoads([a,b]);
+      check(buildItem(a,plan).getObjectByName('wetland'),'wetland mesh '+type);
+      const left=hydro.surface({...a,ground:{type,rot:0}},plan),right=hydro.surface(b,plan);
+      for(let n=-9;n<=9;n++)check(Math.abs(left.depth(width/2,n*.2)-right.depth(-width/2,n*.2))<.001,'wetland seam '+type+' '+n);
+    }
+    report.gardenRotations=24;
   }
   function siamChecks(){
     filterPack('siam');
@@ -413,7 +488,38 @@
       check(!renderer.info.programs.some(p=>p.diagnostics?.runnable===false),'shio shader');
     }
     renderer.render=()=>{};
+    gardenChecks();
     bridgeAlignment();
+    for(const id of [...Object.keys(venicePack.bridges),...siamPack.bridges]){
+      const type=siamPack.bridges.has(id)?'smRiver':'veGrand';
+      const base=type==='smRiver'?'smGrass':'vePave';
+      const data=[-1,0,1].map(q=>({...tile(q,0,type),ground:{type:base,rot:0}}));
+      data.push(tile(0,0,id));
+      for(const r of [-1,1])data.push(tile(0,r,base),makePath(0,r,'stone'),tile(r,r,base),makePath(r,r,'stone'));
+      const plan=planRoads(data);
+      check(!plan.error&&plan.approaches.get('0,0')?.length===2,'bridge sockets '+id+' '+plan.error);
+      for(let turn=0;turn<6;turn++){
+        const rotated=districtAt(data,{q:0,r:0},turn),layout=planRoads(rotated);
+        const bridge=buildItem(rotated.find(i=>i.type===id),layout);
+        const ends=layout.approaches.get('0,0');
+        check(ends.length===2&&!bridge.getObjectByName('bridgeApron'),'straight crossing '+id);
+        for(const {d,road,back} of ends){
+          check(road.ports.includes(back)&&Math.abs(Math.cos(d*step-bridge.rotation.y))<1e-6,'skew bridge '+id+' '+turn);
+        }
+      }
+    }
+    for(const id of ['vePine','veCypress','egPalm','egPapyrus','smFan','siPine']){
+      const bounds=n=>new THREE.Box3().setFromObject(modelFor({...tile(0,0,id),variant:n}));
+      check(!bounds(1).equals(bounds(2))&&bounds(1).equals(bounds(1)),'tree variants '+id);
+    }
+    const wet=[-1,0,1].map(q=>({...tile(q,0,'smRiver'),ground:{type:'smGrass',rot:0}}));
+    wet.push(tile(0,1,'smLotus'));
+    const layout=planRoads(wet),river=hydro.surface(wet[1],layout),pool=hydro.surface(wet[3],layout);
+    check(river.depth(width/4,3)>0&&Math.abs(river.depth(width/4,3)-pool.depth(-width/4,-3))<.001,'lotus seam');
+    for(let n=-12;n<=12;n++){
+      const tx=width/4+n*1.73205080757/13,tz=3-n/13;
+      check(Math.abs(river.depth(tx,tz)-pool.depth(tx-width/2,tz-6))<.001,'lotus edge '+n);
+    }
     rotations();
     shioChecks();
     nileChecks();

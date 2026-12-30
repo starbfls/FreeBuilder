@@ -140,30 +140,57 @@ const pastoralWater=(()=>{
     const mouths=alpineTerrain.connections(i,plan.bases);
     pool.geometry=basinGeometry([4,5].map(d=>mouths.find(o=>o.target===neighbour(i,i.rot+d))?.radius||0));
   }
-  // Continuous fluted buttresses with tilted sediment bands and grassy shelves.
-  const crag=new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true});
-  function spur(g,x,z,w,d,h,lean,rng){
-    const vertices=[],colors=[],faces=[],count=11;
-    const ribs=Array.from({length:count},()=>.79+rng()*.41);
-    const rings=[[0,1.14,0x53594f],[.27,1,0x686b60],[.32,.93,0x79796a],
-      [.56,.89,0x77776b],[.6,.81,0x62685f],[.86,.8,0x88877b],[.93,.75,0x999384],
-      [.96,.74,0x586938],[1,.64,0x80944a],[1,0,0x8c9a52]];
-    rings.forEach(([t,r,c],j)=>{
-      for(let n=0;n<count;n++){
-        const a=n*Math.PI*2/count,f=r*ribs[n]*(1+.045*Math.sin(j+a*2));
-        vertices.push(x+lean*t+w*f*Math.cos(a),t*h+.59*f*Math.sin(a+.7+x)+.15*f*Math.cos(3*a),z+d*f*Math.sin(a)-.45*t);
-        colors.push(...new THREE.Color(c).multiplyScalar(.92+.08*Math.cos(a*3)).toArray());
-        if(j){
-          const k=j*count+n,b=j*count+(n+1)%count;
-          faces.push(k-count,k,b-count,b-count,k,b);
-        }
+  // One folded cliff face rises behind the curtain. A sheltered spillway
+  // keeps the stream above the lip until it breaks into falling strands.
+  function escarpment(g,rng){
+    const xyz=[],colors=[],faces=[],cols=108;
+    const profile=[[-3.04,0],[-2.65,.42],[-2.32,.81],[-1.95,.96],[-1.45,1],
+      [-.96,.97],[-.65,.94],[-.41,.84],[-.19,.79],[.14,.73],[.22,.64],[.47,.56],
+      [.84,.54],[.97,.41],[1.22,.32],[1.61,.29],[1.79,.21],[2.12,.16],[2.57,.06],[3.07,0]];
+    const smooth=THREE.MathUtils.smoothstep;
+    const crown=x=>Math.max(0,1-Math.abs(x-3.52)/2.52)*3.11+
+      Math.max(0,1-Math.abs(x+4.41)/2.94)*2.65+Math.max(0,1-Math.abs(x+6.97)/1.44)*1.13;
+    for(const [row,[z,t]] of profile.entries())for(let j=0;j<=cols;j++){
+      const x=(j/cols-.5)*19.82;
+      const r=Math.abs(x),channel=1-smooth(r,1.81,3.04);
+      const rib=Math.sin(x*3.23+t*.89)+.42*Math.sin(x*6.37-t*1.56);
+      const seam=.37*Math.sin(x*.99+t)+.26*Math.sin(x*1.51-t*3.12);
+      const side=smooth(9.91-r,0,4.87);
+      const ridge=(9.27+crown(x)+1.08*Math.sin(x*.784)+.32*rib)*side;
+      const flow=row<3?[0,5.67,9.12][row]:row<=6?9.53:9.53*(1-smooth(row,6,14));
+      const ledge=[4,5,11,12,15,16,18].includes(row);
+      const height=THREE.MathUtils.lerp(Math.max(0,ridge*t+seam*t),flow,channel);
+      const depth=z+(.31*rib+.52*Math.sin(x*.78)+.52*(1-t))*(1-channel)*(t>.01?1:.4);
+      xyz.push(x+.126*t*seam,height-.036,depth);
+      const c=new THREE.Color(row%4===2?0x766f64:0x918b7f);
+      const shade=.74+.086*rib+.079*seam+.098*rng()+.19*t;
+      c.multiplyScalar(shade);
+      if(ledge||row===3)c.lerp(new THREE.Color(0x697f38),smooth(rib+.57*seam,-.94,.76)*(1-channel));
+      if(height<.52)c.lerp(new THREE.Color(0x718347),1-channel);
+      colors.push(c.r,c.g,c.b);
+      if(j&&row){
+        const k=row*(cols+1)+j;
+        faces.push(k-cols-2,k-1,k-cols-1,k-1,k,k-cols-1);
       }
-    });
-    const geo=new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-    geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-    geo.setIndex(faces);geo.computeVertexNormals();
-    const out=new THREE.Mesh(geo,crag);out.castShadow=out.receiveShadow=true;g.add(out);
+    }
+    forestLandmarks.surface(g,xyz,faces,colors);
+    const plants=group(g);
+    for(const [row,j,size] of [[4,15,.54],[5,19,.49],[4,24,.29],[4,72,.54],[4,82,.39],
+      [5,89,.54],[11,85,.33],[12,26,.36],[15,17,.42],[16,79,.28],[16,31,.27],[15,96,.31]]){
+      const k=(row*(cols+1)+j)*3;
+      forestLandmarks.pine(plants,xyz[k],xyz[k+1]-.12,xyz[k+2],size,rng);
+    }
+    for(let n=0;n<34;n++){
+      const j=n%2?7+Math.floor(rng()*29):72+Math.floor(rng()*29);
+      const k=([4,12,15,18][n%4]*(cols+1)+j)*3;
+      forestLandmarks.fern(plants,xyz[k],xyz[k+1]-.09,xyz[k+2],.54+rng()*.49,rng);
+    }
+    batchScenery(plants);
+    for(const [x,z,w,h,d] of [[3.46,-5.24,2.77,11.43,2.44],[2.41,-4.41,1.89,8.52,1.81],
+      [-6.29,-1.47,2.79,7.27,1.91],[7.25,-1.51,2.19,7.31,1.73],
+      [-3.61,1.21,1.44,3.56,1.42],[3.71,1.62,1.91,2.87,1.25],
+      [6.24,1.63,1.51,1.41,1.38],[-7.1,1.37,1.58,1.67,1.14]])
+      forestLandmarks.slab(g,x,0,z,w,h,d,rng);
   }
   // The mesh follows flight time rather than height. Equal UV steps accelerate
   // under gravity and the foam strands stretch as they approach the pool.
@@ -264,28 +291,17 @@ const pastoralWater=(()=>{
         const x=2.7+rng()*5.6;
         stone(g,n%3?rock:0x727968,s*x,.11,1.4+rng()*1.45,.31+rng()*.52);
       }
-      for(let j=0;j<4;j++)tree(g,s*(5.1+j*1.14),2.02+rng()*.64,2+rng()*1.8,rng);
+      for(let j=0;j<4;j++)forestLandmarks.pine(g,s*(5.1+j*1.14),0,2.02+rng()*.64,.32+rng()*.36,rng);
     }
     for(let k=0;k<14;k++)round(g,0xbcebe0,rng()*3.5-1.75,.057,.69+rng()*1.13,.09+rng()*.25,.014).scale.z=.26;
     round(g,pineWater,0,9.58,-1.23,1.32,.16,1.32,24).scale.x=1.57;
-    for(let j=-2;j<=2;j++)tree(g,3.54+j*1.1,-6.14,3.2+rng()*2,rng);
+    for(let j=-2;j<=2;j++)forestLandmarks.pine(g,3.54+j*1.1,0,-7.12,.58+rng()*.32,rng);
     for(let n=0;n<16;n++){
       const a=.1+n*.197;
       stone(g,0x737464,2.04*Math.cos(a),9.62,-1.19-1.11*Math.sin(a),.34+rng()*.49).scale.y=.86;
     }
-    const spurs=[[0,-1.45,2.52,1.75,9.54,0],[3.3,-4.73,2.54,1.86,10.72,.24]];
-    for(const s of [-1,1]){
-      for(const [x,z,w,d,h] of [[3.52,-1.32,1.98,1.97,10.85],[5.7,-1,2.29,2.28,8.52],
-        [8.14,-.38,2.19,2.18,6.1],[4.18,.74,1.71,1.48,6.42],[6.58,1.33,2.21,1.48,4.27],
-        [8.83,1.09,1.27,1.2,2.45],[3.44,1.64,.86,.75,2.15]]){
-        const y=h+rng()*1.21+(s>0?Math.sin(x*1.63)*1.25:0);
-        spurs.push([s*x,z,w,d,y,s*.32]);
-        if((s*x+11)%3>1)tree(group(g,0,y-.29,0),s*(x+.32),z-.45,1.57+rng()*1.69,rng);
-        for(let j=0;j<4;j++)stone(g,0x617540,s*(x+rng()-.35),y-.23,z-.04,.38).scale.y=.69;
-      }
-    }
     batchScenery(g);
-    for(const args of spurs)spur(g,...args,rng);
+    escarpment(g,rng);
     const pool=new THREE.Mesh(basinGeometry([0,0]),bankMaterial);
     pool.name='plungePool';pool.receiveShadow=true;g.add(pool);
     curtain(g,0,3.98,9.64,2.13,1.3);

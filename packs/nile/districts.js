@@ -55,13 +55,13 @@ function nileRegion(upper){
     city(-5,3,'egWay');city(-6,-1,'egWall');city(-5,-1,'egWall');city(-7,-1,'egWall');
     city(-7,1,'egColossus');city(-7,2,'egPalm');city(-6,4,'egPalm');city(-7,4,'egPalm');
     city(3,-1,'egPotter');city(4,-1,'egHome');city(5,1,'egHome');city(3,4,'egPalm');
-    city(4,4,'egHome');city(6,3,'egMarket');city(4,2,'egPalm');
+    city(4,4,'egLoom');city(6,3,'egMarket');city(4,2,'egAcacia');
     put(0,2,'egQuay');put(-3,-4,'egQuay',3);
     for(const [x,r] of [[-2,-4],[-3,-2],[2,-4],[1,-3],[-3,1],[2,0],[2,4],[-7,0]])set(x,r,'egPalms');
     city(-5,1,'egKarnak');city(-6,3,'egNeedle');city(-4,3,'egNeedle');
     city(-5,4,'egGate');city(-4,-2,'egShrine');
     city(3,0,'egManor');city(5,2,'egSilo');city(3,1,'egMarket');city(4,1,'egHome');
-    city(5,-1,'egHome');city(6,0,'egHome');city(5,-2,'egWell');
+    city(5,-1,'egHome');city(6,0,'egLoft');city(5,-2,'egWell');
     city(3,3,'egHome');city(4,3,'egMarket');city(5,4,'egManor');
     for(let j=0;j<4;j++)set(6+j%2,1+Math.floor(j/2),'egFarm');
     put(-3,3,'egPalm',0,'egBank');put(2,2,'egPapyrus',0,'egBank');

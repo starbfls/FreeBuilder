@@ -257,6 +257,52 @@ function historyStep(from,to){
   selected=null;
   refresh(true,plan);
 }
+// Landing tiles meet the socket at the road's actual width, even when
+// the parent bridge has been stretched to fit a wide channel.
+const landingParts=new assets.Pool('bridgeLandings',64);
+function fitLanding(model,i,plan){
+  const old=model.getObjectByName('bridgeApron');
+  if(old)model.remove(old);
+  const links=plan.approaches?.get(hexKey(i));
+  if(!links?.length)return;
+  // A road meets the side midpoint, not the corner directly across the
+  // channel. Local +Z must point down the approach, including on a skew span.
+  const connected=links.filter(link=>link.road.ports.includes(link.back));
+  const pair=connected.find(a=>connected.some(b=>mod6(a.d-b.d)===3));
+  if(pair||connected.length===1){
+    const d=(pair||connected[0]).d;
+    const axis=d*step+Math.PI/2;
+    model.rotation.y=axis+(Math.cos(axis-model.rotation.y)<0?Math.PI:0);
+    const siam=siamPack.bridges.has(i.type);
+    const halfLength=siam?3.647:i.type==='veRialto'?4.52:i.type==='veSighs'?4.66:3.85;
+    model.scale.z=(width/2+.028)/halfLength;
+    if(siam)model.position.y-=.107;
+    return;
+  }
+  const root=group(model);root.name='bridgeApron';root.scale.z=1/model.scale.z;
+  const extent=(i.type==='veRialto'?4.52:i.type==='veSighs'?3.47:siamPack.bridges.has(i.type)?3.52:3.85)*model.scale.z;
+  const wood=['smBamboo','veAcademy'].includes(i.type);
+  for(const {d,road,back} of links){
+    if(!road.ports.includes(back))continue;
+    const a=d*step-model.rotation.y,x=Math.cos(a)*width/2,z=-Math.sin(a)*width/2;
+    const half=road.widths[back]||pavement[road.i.surface];
+    const key=[i.type,extent,Math.sign(x),Math.sign(z),half].join('/');
+    if(!landingParts.has(key)){
+      const part=new THREE.Group(),sign=Math.sign(z);
+      const start=i.type==='smNaga'||i.type==='smBamboo'?.208:.127;
+      const count=wood?10:6;
+      for(let j=0;j<count;j++){
+        const t=(j+.5)/count;
+        const slab=group(part,x*t,start*(1-t)+.099*t-.072,sign*extent*(1-t)+z*t);
+        slab.rotation.y=-Math.atan2(z-sign*extent,x);
+        const length=Math.hypot(x,z-sign*extent)/count;
+        box(slab,wood?(j%2?0xa5744b:0x916141):(j%2?0xd4bfa2:0xe1ceae),0,0,0,length+.008,.143,2*(.76+(half-.76)*t));
+      }
+      batchScenery(part);landingParts.set(key,part);
+    }
+    root.add(landingParts.get(key).clone());
+  }
+}
 function place(model,i,plan=network){
   model.position.copy(centre(i.q,i.r)).add(new THREE.Vector3(i.x,0,i.z));
   model.rotation.y=routeItem(i)||isWater(i.type)||alpineTerrain.levels[i.type]||briarFields.types.has(i.type)?0:i.rot*step;
@@ -286,8 +332,10 @@ function place(model,i,plan=network){
   if(i.type==='pfFalls')pastoralWater.fitBasin(model,i,plan);
   if(i.type==='pfSawmill')pastoralWater.fit(model,i,plan);
   if(i.type==='pfPasture'&&isTile(i)&&model.userData.source===undefined){model.rotation.y=0;pastoralForest.perimeter(model,i,plan.bases,plan.routes.get(hexKey(i)))}
+  if(i.type==='veShoal')fitWetland(model,i,plan,'veShoal');
   venicePack.fit(model,i,plan);
   if(siamPack.ids.has(i.type))siamPack.fit(model,i,plan);
+  if(siamPack.bridges.has(i.type)||venicePack.bridges[i.type])fitLanding(model,i,plan);
   model.position.y+=relief.surface(i,plan);
 }
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -306,7 +354,7 @@ function frame(now){
   if(document.hidden)return;
   const due=!reduced.matches&&now-lastTick>=(span<50?49:[49,75,105][qualityLevel()]);
   if(due)lastTick=now;
-  const changed=due&&runtime.animate(now/1000);
+  const changed=due&&!runtime.stats.pending&&runtime.animate(now/1000);
   const before=renderer.info.render.frame;
   flushMove();
   if(changed&&before===renderer.info.render.frame)renderFrame();
@@ -353,7 +401,7 @@ function buildItem(i,plan){
     return model;
   }
   const mountain=isTile(i)&&(alpineTerrain.levels[i.type]||plan.seats.has(hexKey(i)));
-  const source=shioTown.profiles[i.type]?shioTown.model(i,plan):landforms.names[i.type]?landforms.model(i,plan):mountain?alpineTerrain.range(i,plan):briarFields.types.has(i.type)?briarFields.field(i,plan):routeItem(i)?crossingModel(route):modelFor(i);
+  const source=shioTown.profiles[i.type]?shioTown.model(i,plan):landforms.names[i.type]?landforms.model(i,plan):mountain?alpineTerrain.range(i,plan):briarFields.types.has(i.type)?briarFields.field(i,plan):routeItem(i)?crossingModel(route):gardens.has(i.type)?gardens.model(i,plan):modelFor(i);
   const model=source.clone();
   if(shoreSoils[i.type]&&plan.blocked.has(hexKey(i)))model.remove(...model.children.slice(3));
   buildingRows.join(model,i,plan.rows);
@@ -374,6 +422,7 @@ function buildItem(i,plan){
   if(i.type!=='egDune'||!model.getObjectByName('nileRidge'))shioCoast.apply(model,i,plan.bases);
   place(model,i,plan);
   if(mountain||landforms.names[i.type])model.rotation.y=0;
+  if(!mountain&&alpineTerrain.rolling.has(i.type))highPass.contour(model,i,plan);
   if(isTile(i))relief.cliffs(model,i,plan.bases,plan.routes);
   return model;
 }
@@ -684,7 +733,7 @@ function hover(e){
   if(!tool&&!moving)return;
   const i=locate(e);
   if(moving){i.type=items[selected].type;i.rot=items[selected].rot}
-  if(variedProps.has(i.type))i.variant=moving?variantFor(items[selected]):nextPropVariant;
+  if(variedProps.has(i.type)||gardens.has(i.type))i.variant=moving?variantFor(items[selected]):nextPropVariant;
   if(isTile(i)||footprints[i.type]) i.x=i.z=0;
   const snap=i.type+':'+hexKey(i)+':'+i.rot;
   if((isTile(i)||footprints[i.type])&&preview?.userData.snap===snap)return;
@@ -765,7 +814,10 @@ function clickAt(e){
     }
   }
   if(tool&&isTile(pos)){
-    if(tool==='park')pos.variant=Math.floor(Math.random()*24);
+    if(gardens.has(tool)){
+      pos.variant=nextPropVariant;
+      nextPropVariant=(nextPropVariant+1+Math.floor(Math.random()*23))%24;
+    }else if(['veShoal','veLemon','smOrchard','smMangrove'].includes(tool))pos.variant=Math.floor(Math.random()*24);
     pos.x=pos.z=0;
     if(index>=0&&isWater(items[index].type)){
       const ground={type:pos.type,rot:pos.rot};
@@ -1041,6 +1093,8 @@ $('pastoral').onclick=()=>startDistrict(pastoralDistrict(),$('pastoral'),'林间
 for(const [id,make,name] of [['smCity',siamCity,'金塔水都'],['smWild',siamWild,'雨林古境'],['smAll',siamAll,'完整暹罗花境'],['veWest',veniceWest,'潟湖之门'],['veEast',veniceEast,'圣马可之梦'],['veAll',veniceAll,'完整威尼斯'],['nileCity',nileCity,'丰饶之岸'],['nileRuins',nileRuins,'流沙王陵'],['nileValley',nileValley,'完整河谷'],['shioCity',shioCity,'潮隐之岛'],['shioForest',shioForest,'神隐之森'],['shioPort',shioPort,'汐见渔港']]){
   $(id).onclick=()=>startDistrict(make(),$(id),name);
 }
+$('snowSpine').onclick=()=>startDistrict(snowSpineDistrict(),$('snowSpine'),'永寂雪脊');
+$('passChain').onclick=()=>startDistrict(passChainDistrict(),$('passChain'),'雪岭至林谷');
 $('plateau').onclick=()=>startDistrict(plateauDistrict(),$('plateau'),'青岚高原');
 $('alpine').onclick=()=>startDistrict(alpineDistrict(),$('alpine'),'雪境颂歌');
 $('snowPass').onclick=()=>startDistrict(snowPassDistrict(),$('snowPass'),'雪松隘口');

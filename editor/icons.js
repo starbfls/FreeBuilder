@@ -24,6 +24,10 @@ const paletteIcons=(()=>{
       target.y=.1;size=8.1;
     }else{
       model=library[id].clone();
+      if(marshLinks[id]){
+        const i=tile(0,0,id);
+        fitWetland(model,i,planRoads([i]),id==='veShoal'?id:'smGrass');
+      }
       if(terrain.includes(id))snowSurface.apply(model,{type:id,q:0,r:0,rot:0},new Map());
       const bounds=new THREE.Box3().setFromObject(model);
       bounds.getCenter(target);

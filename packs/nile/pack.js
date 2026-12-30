@@ -12,7 +12,17 @@ const nilePack=(()=>{
   });
   function add(id,name,make,cells=one){
     ids.add(id);catalog[id]=name+(cells.length>1?' · '+cells.length+'格':'');footprints[id]=cells;
-    assets.build(id,(g,rng)=>{make(g,rng);batchScenery(g)});
+    const build=(g,rng)=>{
+      if(id==='egPalm'||id==='egPapyrus'||id==='egLotus'){
+        const plant=group(g);
+        plant.rotation.y=rng()*6.28;
+        plant.scale.setScalar(.81+rng()*.35);
+        make(plant,rng);
+      }else make(g,rng);
+      batchScenery(g);
+    };
+    if(['egAcacia','egPalm','egPapyrus','egLotus'].includes(id))registerProp(id,build);
+    assets.build(id,build);
   }
   labels.egPyramid='王陵与神庙';
   add('egPyramid','大金字塔',pyramid,ring);
@@ -206,6 +216,39 @@ const nilePack=(()=>{
     }
     for(let j=0;j<3;j++)round(g,rock,-.73+j*.68,.87,-1.37,.31,.89,.24);
     for(let j=0;j<4;j++)box(g,wood,2.46,.39,j*.33+.47,2.63,.16,.29);
+  });
+  add('egLoft','泥砖鸽舍',g=>{
+    for(const s of [-1,1]){
+      const tower=group(g,s*1.13),h=s<0?4.56:3.37;
+      loft(tower,ochre,[[0,1.12],[.36,1.16],[h-.51,.84],[h-.38,.94],[h,.85]],16);
+      round(tower,dark,0,h,.0,.62,.034,.62,16);
+      for(let j=0;j<4;j++)for(let n=0;n<10;n++){
+        const a=group(tower);a.rotation.y=n*Math.PI/5+j*.31;
+        const y=h*(.34+.141*j),z=1.18-y/h*.37;
+        round(a,dark,0,y,z,.097,.074,.097,8).rotation.x=1.57;
+        box(a,wood,0,y-.139,z+.09,.068,.067,.32);
+      }
+      box(tower,wood,0,.49,1.11,.61,.98,.14);
+    }
+  });
+  add('egLoom','亚麻织坊',g=>{
+    for(const s of [-1,1])for(const t of [-1,1])round(g,wood,1.89*s,1.41,1.25*t,.086,2.82);
+    for(let n=-6;n<=6;n++)box(g,n%3?lime:0xb76a41,n*.33,2.7,0,.332,.093,3.21).rotation.x=.09;
+    for(const s of [-1,1])box(g,wood,s*.96,1.1,.38,.106,2.2,.114);
+    for(const h of [.46,2])box(g,wood,0,h,.38,2.22,.13,.14);
+    for(let n=-10;n<=10;n++)box(g,lime,n*.084,1.21,.38,.023,1.53,.028);
+    for(let n=0;n<9;n++)box(g,n%3?blue:gold,0,.52+n*.092,.41,1.74,.092,.037);
+    for(let n=0;n<4;n++)round(g,n%2?red:lime,1.51,.21+n*.31,-.34,.178,1.51).rotation.x=1.57;
+  });
+  add('egAcacia','尼罗金合欢',(g,rng)=>{
+    const h=2.2+rng()*1.34;
+    loft(g,wood,[[0,.32],[h*.47,.207,.19,.12],[h,.11,.14,-.27]],7);
+    for(let j=0;j<9;j++){
+      const branch=group(g);branch.rotation.y=2.4*j;
+      const y=h+.78*rng(),r=.68+1.07*rng();
+      beam(branch,wood,[0,h*.53,0],[0,y-.26,r],.151);
+      for(let k=-1;k<=1;k++)stone(branch,[0x53642b,0x768134,0x95a043][k+1],k*.56,y+k*.087,r,.85).scale.set(1,.38,1.11);
+    }
   });
   labels.egPalm='绿洲与生灵';
   add('egPalm','椰枣树',palm);add('egPapyrus','纸莎草',rush);

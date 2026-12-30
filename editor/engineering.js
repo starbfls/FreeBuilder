@@ -54,7 +54,7 @@ function mountainWorks(routes,bases){
       const next=routes.get(neighbour(p.i,d));
       return next?.tunnel!=='bore'||!next.ports.includes(mod6(d+3))||floor(p)!==floor(next);
     });
-    p.ice=['snowRange','snowHill'].includes(bases.get(hexKey(p.i)).type);
+    p.ice=['snowRange','snowHill','knifeRidge','windSlope','snowLip'].includes(bases.get(hexKey(p.i)).type);
   }
   return '';
 }

@@ -1,7 +1,7 @@
 // Neighbour samples use a compact kernel. Second-ring centres are at least
 // eight units away, so both sides of any edge see exactly the same samples.
 const alpineTerrain=(()=>{
-  const levels={snowHill:2.55,snowRange:6.8,firHill:2.28,greenRange:5.76};
+  const levels={knifeRidge:10.45,windSlope:1.93,snowLip:6.25,thawRidge:6.08,snowHill:2.55,snowRange:6.8,firHill:2.28,greenRange:5.76};
   const landmarks=new Set(['twinPeaks','blueCave','iceFall','snowArch','glacierRift']);
   const axes=directions.map(([q,r])=>[q+r/2,r*6/width]);
   const smooth=THREE.MathUtils.smoothstep;
@@ -102,24 +102,49 @@ const alpineTerrain=(()=>{
     const m=new THREE.Mesh(geo,bankMaterial);
     m.userData.bakedSurface=true;m.receiveShadow=true;g.add(m);
   }
-  const summer=strata.clone();
-  summer.customProgramCacheKey=()=> 'upland-rock-v1';
-  summer.onBeforeCompile=shader=>{
+  strata.userData.overviewRock='snow';
+  // Snow cover and crest sharpness are blended at the same sample positions as height.
+  const transition=strata.clone();
+  transition.userData.overviewRock='spring';
+  transition.customProgramCacheKey=()=> 'spring-snowline-v1';
+  transition.onBeforeCompile=shader=>{
     strata.onBeforeCompile(shader);
-    shader.fragmentShader=shader.fragmentShader.replace('mix(rock,snow,mask)',
-      'mix(rock*vec3(1.34,1.14,.81),mix(vec3(.045,.133,.067),vec3(.21,.35,.105),seam*.69+frost*.31),smoothstep(.59,.71,cover))');
+    shader.vertexShader='attribute float snowLine; varying float ice; varying float peak;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nice=snowLine;peak=position.y;');
+    shader.fragmentShader='varying float ice; varying float peak;\n'+shader.fragmentShader
+      .replace('smoothstep(.542,.558,cover)','max(smoothstep(.605,.714,cover+.09*(vein-.5)),smoothstep(7.5,10.2,peak+1.8*seam))')
+      .replace('vec3(.804,.861,.922)','vec3(.687,.76,.855)')
+      .replace('mix(rock,snow,mask)',`
+      mix(mix(rock*vec3(1.29,1.14,.86),mix(vec3(.096,.191,.047),vec3(.328,.443,.103),.59*stoneNoise(p.xz*.124)+.27*seam+.14*frost),
+        smoothstep(.57,.84,cover)),mix(rock,snow,mask),
+        smoothstep(.45,.65,ice+smoothstep(2.4,6.8,peak)*.097+.21*(stoneNoise(p.xz*.19)-.5)+.095*(seam-.5)+.032*(frost-.5)+.036*(vein-.5)))`);
   };
+  const crest={knifeRidge:1,windSlope:.29,snowLip:.84,thawRidge:.62};
+  // Low shoulders and peaks share one sampler. Each centre's influence reaches
+  // one hex spacing, so edge samples see the same centres from either tile.
+  const rolling=new Set(['passMeadow','passTalus','highSnow','pfMeadow','pfFlowers','pfSpruces',
+    'pfLarches','pfBeeches','pfClearing','pfLogging','pfPasture']);
+  const winterCover=type=>type==='thawRidge'?.52:
+    type==='highSnow'||type==='snowRange'||type==='snowHill'||crest[type]?1:0;
   function sampler(i,plan){
+    const base=relief.height(i);
     const height=cell=>{
-      const seat=plan?.seats.get(hexKey(cell));
-      return seat?(seat.type==='twinPeaks'?3.26:4.08):levels[cell.type]||0;
+      const key=hexKey(cell),seat=plan?.seats.get(key);
+      if(seat)return seat.type==='twinPeaks'?3.26:4.08;
+      if(!rolling.has(cell.type))return levels[cell.type]||0;
+      if(plan?.blocked.has(key)||plan?.routes.has(key)||cell.type==='pfPasture'||cell.type==='pfLogging')return 0;
+      const n=variantFor(cell);
+      return (cell.type==='highSnow'?.34:cell.type==='passTalus'?1.26:.78)*(.52+.74*Math.sin(1.34*n)**2);
     };
     const h=height(i),pad=plan?.pads?.get(hexKey(i));
     const samples=axes.map(([u,v],d)=>{
       const other=plan?.bases.get(neighbour(i,d));
-      return [u*width,v*width,other?height(other):0];
+      return [u*width,v*width,other?height(other):0,crest[other?.type]||0,other?relief.height(other):0,winterCover(other?.type)];
     });
-    if(!h)return ()=>0;
+    if(!h){
+      const flat=()=>0;
+      flat.cover=winterCover(i.type);return flat;
+    }
     const X=width*(i.q+i.r/2),Z=6*i.r;
     const rail=plan?.routes.get(hexKey(i));
     // Both sides of a tile boundary must see the same portal shoulders.
@@ -131,15 +156,26 @@ const alpineTerrain=(()=>{
       for(const d of p.ports)shoulders.push({x:origin.x,z:origin.z,axis:axes[d],mouth:p.mouths.includes(d)});
     }
     const cuts=plan?.cuts.filter(({origin})=>Math.hypot(X-origin.x,Z-origin.z)<23)||[];
+    const lone=crest[i.type]&&samples.every(s=>!s[2]);
+    const enhanced=rolling.has(i.type)||crest[i.type]||i.type==='greenRange'||i.type==='firHill'||samples.some(s=>s[3]);
+    // Blend each contour independently. The lower cell receives each
+    // missing level once, even where three different elevations meet.
+    const steps=new Float32Array(Math.max(0,...samples.map(s=>(s[4]-base)/1.5)));
     function elevation(x,z){
+      steps.fill(0);
       let sum=0,weight=0,margin=7;
-      function accumulate(d,y){
+      let spine=0,lift=0,ice=0;
+      function accumulate(d,y,k,datum,snow){
         if(!y){margin=Math.min(margin,d);return}
         const w=Math.max(0,1-d*d/48)**2;
-        sum+=w*y;weight+=w;
+        sum+=w*y;weight+=w;spine+=k*w;ice+=snow*w;
+        if(enhanced&&datum>base&&d<width){
+          const w=1-smooth(d,4,width);
+          for(let j=0;j<(datum-base)/1.5;j++)steps[j]=Math.max(steps[j],w);
+        }
       }
-      accumulate(Math.hypot(x,z),h);
-      for(const [a,b,y] of samples)accumulate(Math.hypot(x-a,z-b),y);
+      accumulate(Math.hypot(x,z),h,crest[i.type]||0,base,winterCover(i.type));
+      for(const [a,b,y,k,datum,snow] of samples)accumulate(Math.hypot(x-a,z-b),y,k,datum,snow);
       const u=x+X,v=z+Z;
       const ridge=Math.abs(Math.sin(.64*u+.23*v+Math.sin(.69*v)));
       const crags=Math.sin(u*2.7+v)*Math.sin(v*1.41-u*.73);
@@ -169,6 +205,35 @@ const alpineTerrain=(()=>{
         }
       }
       let ridgeHeight=sum/weight*smooth(margin,4,6.95)*(.91+.14*Math.cos(.58*u-.53*v)-.29*ridge+.058*crags);
+      elevation.cover=ice/weight;
+      if(enhanced){
+        const mean=sum/weight;
+        const roll=1.04+.26*Math.cos(.184*u+.066*v)+.28*Math.sin(.28*v-.113*u);
+        // Warp the folds at two scales so outcrops break into unequal ribs.
+        const warp=1.21*Math.sin(.078*u+.14*v)+.57*Math.sin(.19*v-.157*u);
+        const fold=Math.abs(Math.sin(.127*v-.16*u+warp*.45));
+        const spur=Math.abs(Math.sin(.18*u+.156*v+warp*.41));
+        const cutter=.51*u-.29*v+.72*warp+.61*Math.sin(.71*v+.34*u);
+        const rib=Math.abs(Math.sin(cutter))*.54+Math.abs(Math.sin(.83*v+.28*u+.61*fold))*.46;
+        const crown=Math.max(0,1-1.08*fold-.77*spur);
+        const mass=.99-.32*fold-.168*spur-.118*rib+.36*crown+.013*crags+.092*Math.cos(.31*u-.19*v);
+        const factor=smooth(mean,1.12,5.9);
+        const profile=THREE.MathUtils.lerp(roll,mass,factor);
+        const scarp=.77+.23*Math.cos(.143*u-.161*v);
+        const flank=spine/weight;
+        const prominence=1+flank*.28+Math.min(1,mean/2.5)*.17;
+        ridgeHeight=mean*profile*prominence*smooth(margin,4,6.92);
+        elevation.cover+=flank*(scarp-.74)*.42;
+      }
+      if(lone){
+        const flank=Math.abs(z+.27*x+.17*Math.sin(1.7*x));
+        const profile=Math.max(0,1-.092*x*x-.047*flank*flank-.13*flank);
+        const ledge=i.type==='snowLip'?.94+.087*Math.tanh(-3*z):1;
+        ridgeHeight= Math.min(5.35,h)*profile*ledge*(1+.059*crags)*smooth(margin,4,5.71);
+        if(i.type==='thawRidge')elevation.cover+=.25*profile;
+      }
+      for(let j=0;j<steps.length;j++)lift+=1.5*steps[j];
+      ridgeHeight+=lift;
       for(const {x:ox,z:oz,axis:[a,b],mouth} of shoulders){
         const along=(u-ox)*a+(v-oz)*b,side=Math.abs((v-oz)*a-(u-ox)*b);
         const ridgeWidth=1-smooth(side,1.56,3.43);
@@ -191,8 +256,11 @@ const alpineTerrain=(()=>{
       round(g,0x669561,0,-.07,0,4,.14,4,6);
     }else frost.plot('drift',g,randomSource(3));
     // Jitter interior samples only. Edge vertices must coincide in both tiles.
-    const spacing=width/22,seed=randomSource(variantFor({...i,x:0,z:0}));
-    const geo=waterGrid(axes,()=>[0,frostWhite],11);
+    const detailed=green||!!crest[i.type]||axes.some((_,d)=>crest[plan?.bases.get(neighbour(i,d))?.type]);
+    const resolution=detailed?16:11;
+    const spacing=width/(2*resolution),seed=randomSource(variantFor({...i,x:0,z:0}));
+    const geo=waterGrid(axes,()=>[0,frostWhite],resolution);
+    const cover=[];
     const pos=geo.attributes.position;
     const offsets=new Map();
     for(let n=0;n<pos.count;n++){
@@ -200,22 +268,24 @@ const alpineTerrain=(()=>{
       const rim=Math.max(Math.abs(x),.5*Math.abs(x)+.86602540378*Math.abs(z));
       const key=Math.round(x*1000)+','+Math.round(z*1000);
       if(!offsets.has(key)){
-        const amp=rim>width/2-.001?0:spacing*.58;
+        const amp=rim>width/2-.001?0:spacing*(detailed?.31:.58);
         offsets.set(key,[(seed()-.5)*amp,(seed()-.5)*amp]);
       }
       const [dx,dz]=offsets.get(key);
       pos.setXYZ(n,x+dx,elevation(x+dx,z+dz)+.007,z+dz);
+      if(detailed)cover.push(elevation.cover);
     }
-    geo.userData.detailGrid=11;
+    geo.userData.detailGrid=resolution;
+    if(detailed)geo.setAttribute('snowLine',new THREE.Float32BufferAttribute(cover,1));
     geo.deleteAttribute('color');
     geo.computeVertexNormals();
 
-    const m=new THREE.Mesh(geo,green?summer:strata);
+    const m=new THREE.Mesh(geo,detailed?transition:strata);
     m.userData.slope=true;m.userData.bakedSurface=true;m.receiveShadow=m.castShadow=true;g.add(m);
     if(plan?.seats.get(hexKey(i))?.type==='iceFall'&&hexKey(plan.seats.get(hexKey(i)))===hexKey(i))basin(i,plan,g);
     return g;
   }
-  return {sampler,levels,landmarks,range,terrainPlan,connections};
+  return {sampler,levels,landmarks,range,terrainPlan,connections,rolling,transition};
 })();
 
 // The same edit is used for one click and an interpolated drag stroke.

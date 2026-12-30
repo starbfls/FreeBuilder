@@ -31,5 +31,4 @@
 - [雪境颂歌](07-alpine/)
 - [林间牧歌](08-pastoral/)
 - [地形与山地工程](terrain/)
-- [编辑器与水陆交通](editor/)
 - [概念图与模型参考](references/)

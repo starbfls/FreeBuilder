@@ -1,6 +1,16 @@
 const fs=require('fs'),path=require('path'),{spawn}=require('child_process');
-const root=process.cwd(),dir=fs.mkdtempSync(path.join(root,'.local','world-test-'));
+const root=process.cwd(),local=path.join(root,'.local');
+fs.mkdirSync(local,{recursive:true});
+const dir=fs.mkdtempSync(path.join(local,'world-test-'));
 const chrome=spawn('C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--remote-debugging-port=0','--no-first-run','--disable-background-networking','--enable-unsafe-swiftshader','--user-data-dir='+dir,'about:blank'],{windowsHide:true,stdio:'ignore'});
+// Only remove this run's disposable Chrome profile. Screenshots live outside it.
+chrome.once('close',async()=>{
+ try{
+   const resolved=await fs.promises.realpath(dir);
+   if(resolved!==dir || path.dirname(resolved)!==local || !/^world-test-[A-Za-z0-9]{6}$/.test(path.basename(resolved)))return;
+   await fs.promises.rm(resolved,{recursive:true,force:true,maxRetries:4,retryDelay:200});
+ }catch(error){console.warn('Chrome profile cleanup skipped:',dir,error.code)}
+});
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  let ws,host;
@@ -34,10 +44,20 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    await send('Page.addScriptToEvaluateOnNewDocument',{source:
      "window.workerMessages=0;window.Worker=class extends Worker{postMessage(m){window.workerMessages++;super.postMessage(m)}}"});
  }
+ const atlas=process.argv.includes('--atlas');
+ if(atlas){
+   url=new URL('editor/atlas.html',url);
+   await send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});
+ }
  await send('Page.navigate',{url:String(url)});
  await wait(3000);
+ const river=atlas&&process.argv.includes('--river');
+ const flora=atlas&&process.argv.includes('--flora');
+ const life=flora||atlas&&process.argv.includes('--life');
+ const sculpt=atlas&&process.argv.includes('--sculpt');
+ const surfaces=atlas&&process.argv.includes('--surfaces');
  const stress=process.argv.includes('--large');
- const res=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:remote?fs.readFileSync('tests/http-save.js','utf8'):stress?fs.readFileSync('tests/large-world.js','utf8'):`(async()=>{
+ const res=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:river?fs.readFileSync('tests/atlas-river.js','utf8'):atlas&&process.argv.includes('--profile')?fs.readFileSync('tests/atlas-profile.js','utf8'):life?fs.readFileSync('tests/atlas-life.js','utf8'):sculpt?fs.readFileSync('tests/atlas-sculpt.js','utf8'):surfaces?fs.readFileSync('tests/atlas-surface.js','utf8'):atlas?fs.readFileSync('tests/atlas-browser.js','utf8'):remote?fs.readFileSync('tests/http-save.js','utf8'):stress?fs.readFileSync('tests/large-world.js','utf8'):`(async()=>{
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  async function until(fn,label){for(let n=0;n<150;n++){if(fn())return;await pause(100)}throw Error(label+' '+$('sync').textContent+' '+$('worldNotice').textContent)}
  const ready=()=>!document.body.inert&&!$('worldDialog').inert;
@@ -78,6 +98,59 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  if(items.length!==600||!runtime.stats.overview||span!==savedSpan)throw Error('restore overview');
  return 'browser passed';
  })()`});
+ if(river&&!res.exceptionDetails){
+   for(const name of ['bend','fork','falls','delta','trunk','lake']){
+     const check=name==='bend'?res:await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:'riverCase("'+name+'")'});
+     console.log(JSON.stringify(check));if(check.exceptionDetails)process.exitCode=1;
+     if(process.argv.includes('--preview')){
+       const shot=await send('Page.captureScreenshot',{format:'png'});
+       fs.writeFileSync(path.join(root,'.local','atlas-river-'+name+'.png'),Buffer.from(shot.data,'base64'));
+     }
+   }
+ }
+ if(life&&!res.exceptionDetails){
+   for(const name of flora?['peach','magnolia','treeFern','traveller','orchid','mushroom','tulip','iceGate','quartz','windPine','strangler','basalt','nurseLog','seaStacks','hoodoo','saguaro','euphrates']:['stag','swan','elephant','giantFig','iceFangs','giraffe','zebra','panda','penguin','macaw','gull','crane','owl','flamingo','whale','dolphin','fish','fanCoral','turtle','lion','windArch','camel']){
+     const check=name==='stag'?res:await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:'focusLife("'+name+'")'});
+     console.log(JSON.stringify(check));if(check.exceptionDetails)process.exitCode=1;
+     if(process.argv.includes('--preview')){
+       const shot=await send('Page.captureScreenshot',{format:'png'});
+       fs.writeFileSync(path.join(root,'.local','atlas-life-'+name+'.png'),Buffer.from(shot.data,'base64'));
+     }
+   }
+ }
+ if(sculpt&&!res.exceptionDetails){
+   for(let type=1;type<=9;type++){
+     const test=type===1?res:await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:'sculptCase('+type+')'});
+     console.log(JSON.stringify(test));if(test.exceptionDetails)process.exitCode=1;
+     if(process.argv.includes('--preview')){
+       const shot=await send('Page.captureScreenshot',{format:'png'});
+       fs.writeFileSync(path.join(root,'.local','atlas-geo-'+type+'.png'),Buffer.from(shot.data,'base64'));
+     }
+   }
+ }
+ if(surfaces&&!res.exceptionDetails){
+   for(const name of ['coast','desert','flat','rock','tundra']){
+     if(name!=='coast'){
+       const test=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:'surfaceCase("'+name+'")'});
+       console.log(JSON.stringify(test));if(test.exceptionDetails)process.exitCode=1;
+     }
+     if(process.argv.includes('--preview')){
+       const shot=await send('Page.captureScreenshot',{format:'png'});
+       fs.writeFileSync(path.join(root,'.local','atlas-'+name+'.png'),Buffer.from(shot.data,'base64'));
+     }
+   }
+ }
+ if(atlas&&!river&&!life&&!sculpt&&!surfaces&&process.argv.includes('--preview')){
+   const shots={forest:[110],spruce:[140,9],mixed:[105,10],tropical:[125,15],
+     cherry:[128,'cherry'],bamboo:[128,'bamboo'],lotus:[128,'lotus'],flowers:[130,'poppy'],weeping:[136,'weeping']};
+   for(const layer of ['biome','cover','terrain','relief',...Object.keys(shots)]){
+     const expression=shots[layer]?'focusForest(...'+JSON.stringify(shots[layer])+')':
+       layer==='relief'?"$('relief').click()":"$('layer').value='"+layer+"';$('layer').onchange()";
+     await send('Runtime.evaluate',{expression});
+     const shot=await send('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(path.join(root,'.local','atlas-'+(layer==='terrain'?'preview':layer)+'.png'),Buffer.from(shot.data,'base64'));
+   }
+ }
  console.log(JSON.stringify(res));if(res.exceptionDetails)process.exitCode=1;
  }finally{ws?.close();chrome.kill();host?.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

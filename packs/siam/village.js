@@ -74,6 +74,15 @@ const siamVillage=(()=>{
     const inn=id==='smInn',hut=id==='smHut',shop=id==='smShop',open=id==='smSala'||shop||id==='smStall';
     deck(g);
     const top=inn?5.22:3.26;
+    const trim=[red,jade,teak,0x446181][Math.floor(rng()*4)];
+    for(const s of sides){
+      const lantern=group(g,s*1.78,top-.47,1.45);
+      round(lantern,dark,0,.33,0,.025,.66);
+      loft(lantern,trim,[[-.24,.103],[-.12,.166],[.11,.16],[.21,.09]],8);
+      for(const y of [-.22,.19])round(lantern,gold,0,y,0,.115,.048);
+      beam(g,teak,[s*1.86,top-.81,1.21],[s*1.25,top,1.21],.118);
+      if(!open)for(let j=0;j<6;j++)box(g,trim,s*1.86,1.11+j*.19,-1.84,.17,.061,.17);
+    }
     for(const s of sides)for(const k of sides)box(g,wood,s*1.86,(top+.81)/2,k*1.49-.28,.161,top-.81,.161);
     if(!open){
       for(let n=0;n<(inn?2:1);n++){
@@ -97,7 +106,7 @@ const siamVillage=(()=>{
     const roof=group(g,0,top,-.21);
     gable(roof,4.82,4.17,hut?1.12:shop?.89:1.75,hut?0xbd8649:inn?jade:id==='smStall'?0x365966:rng()>.5?0x9f3f26:0x794634,id==='smSala'||inn);
     if(hut)for(let j=0;j<29;j++)for(const s of sides)box(roof,0xd1a065,s*2.4,-rng()*.147,j*.143-2,.11,.31,.096);
-    if(shop||inn)for(let j=-3;j<=3;j++)box(g,j%2?red:ivory,j*.565,2.88,1.83,.56,.11,1.32).rotation.x=.23;
+    if(shop||inn)for(let j=-3;j<=3;j++)box(g,j%2?trim:ivory,j*.565,2.88,1.83,.56,.11,1.32).rotation.x=.23;
   }
   function boat(g,id){
     const royal=id==='smBarge',c=royal?gold:wood;
@@ -125,6 +134,17 @@ const siamVillage=(()=>{
       const z=j*.292,y=.12+.79*(1-(j/12)**2);
       box(g,naga?ivory:j%2?teak:sand,0,y,z,1.97,.18,.286);
       for(const s of sides){
+        if(j<12){
+          const next=.12+.79*((144-(j+1)**2)/144);
+          beam(g,naga?sand:wood,[s*.78,y-.16,z],[s*.78,next-.16,z+.292],.21,.22);
+          beam(g,naga?red:teak,[s*.91,y+.31,z],[s*.91,next+.31,z+.292],.064);
+          if(naga)round(g,ivory,s*.91,y+.36,z,.052,.63,.039,6);
+          else beam(g,teak,[s*.91,y+.21,z],[s*.91,next+.69,z+.292],.04);
+        }
+        if(j%3===0){
+          round(g,naga?gold:sand,s*.91,y+.785,z,.113,.091,.069);
+          if(naga)round(g,gold,s*.91,y+.914,z,.076,.175,.012);
+        }
         if(j%3===0)round(g,naga?red:wood,s*.91,y+.36,z,.072,.77);
         if(j<12)beam(g,naga?gold:wood,[s*.91,y+.72,z],[s*.91,1.63-.79*((j+1)/12)**2,z+.292],.116);
       }
