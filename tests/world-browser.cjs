@@ -44,20 +44,56 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    await send('Page.addScriptToEvaluateOnNewDocument',{source:
      "window.workerMessages=0;window.Worker=class extends Worker{postMessage(m){window.workerMessages++;super.postMessage(m)}}"});
  }
+ const alpine=process.argv.includes('--alpine');
+ const migration=process.argv.includes('--migration');
+ const journey=process.argv.includes('--journey');
  const atlas=process.argv.includes('--atlas');
  if(atlas){
-   url=new URL('editor/atlas.html',url);
+   url=new URL(journey?'editor/atlas.html':'editor/atlas-world.html',url);
    await send('Emulation.setDeviceMetricsOverride',{width:1280,height:850,deviceScaleFactor:1,mobile:false});
  }
  await send('Page.navigate',{url:String(url)});
  await wait(3000);
+ const building=atlas&&process.argv.includes('--build');
+ if(journey){
+   const run=async expression=>{
+     const res=await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+     if(res.exceptionDetails)throw Error(res.exceptionDetails.exception.description);
+     console.log(res.result.value);
+   };
+   const capture=async name=>{
+     const shot=await send('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(path.join(local,'journal-'+name+'.png'),Buffer.from(shot.data,'base64'));
+   };
+   await capture('setup');
+   await run("$('seed').value='486173';$('generate').click()");
+   await wait(3400);
+   await run("if(!world||$('enter').hidden)throw Error($('status').textContent);world.land");
+   await capture('map');await run("$('enter').click()");
+   await wait(3500);
+   await capture('realm');
+   const click=async(x,y)=>{
+     for(const type of ['mousePressed','mouseReleased'])await send('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});
+     await wait(400);
+   };
+   await click(45,28);
+   await run("if(!play.hidden||$('chartroom').hidden)throw Error('return to generator');$('enter').click()");
+   await wait(600);
+   await click(45,28);
+   await run("if(!play.hidden)throw Error('resume');'journey passed'");
+   return;
+ }
+ if(atlas){
+   const form=fs.readFileSync('editor/atlas.html','utf8').match(/<form[\s\S]*?<\/form>/)[0];
+   await send('Runtime.evaluate',{expression:"document.body.insertAdjacentHTML('beforeend',"+JSON.stringify(form)+");$('settings').hidden=true;"+fs.readFileSync('editor/atlas-settings.js','utf8')});
+ }
  const river=atlas&&process.argv.includes('--river');
  const flora=atlas&&process.argv.includes('--flora');
  const life=flora||atlas&&process.argv.includes('--life');
  const sculpt=atlas&&process.argv.includes('--sculpt');
  const surfaces=atlas&&process.argv.includes('--surfaces');
  const stress=process.argv.includes('--large');
- const res=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:river?fs.readFileSync('tests/atlas-river.js','utf8'):atlas&&process.argv.includes('--profile')?fs.readFileSync('tests/atlas-profile.js','utf8'):life?fs.readFileSync('tests/atlas-life.js','utf8'):sculpt?fs.readFileSync('tests/atlas-sculpt.js','utf8'):surfaces?fs.readFileSync('tests/atlas-surface.js','utf8'):atlas?fs.readFileSync('tests/atlas-browser.js','utf8'):remote?fs.readFileSync('tests/http-save.js','utf8'):stress?fs.readFileSync('tests/large-world.js','utf8'):`(async()=>{
+ const res=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:alpine?fs.readFileSync('tests/atlas-alpine.js','utf8'):migration?fs.readFileSync('tests/atlas-migration.js','utf8'):building?fs.readFileSync('tests/atlas-construction.js','utf8'):river?fs.readFileSync('tests/atlas-river.js','utf8'):atlas&&process.argv.includes('--profile')?fs.readFileSync('tests/atlas-profile.js','utf8'):life?fs.readFileSync('tests/atlas-life.js','utf8'):sculpt?fs.readFileSync('tests/atlas-sculpt.js','utf8'):surfaces?fs.readFileSync('tests/atlas-surface.js','utf8'):atlas?fs.readFileSync('tests/atlas-browser.js','utf8'):remote?fs.readFileSync('tests/http-save.js','utf8'):stress?fs.readFileSync('tests/large-world.js','utf8'):`(async()=>{
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  async function until(fn,label){for(let n=0;n<150;n++){if(fn())return;await pause(100)}throw Error(label+' '+$('sync').textContent+' '+$('worldNotice').textContent)}
  const ready=()=>!document.body.inert&&!$('worldDialog').inert;
@@ -98,6 +134,16 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  if(items.length!==600||!runtime.stats.overview||span!==savedSpan)throw Error('restore overview');
  return 'browser passed';
  })()`});
+ if(alpine&&!res.exceptionDetails){
+   const shot=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(local,'atlas-alpine.png'),Buffer.from(shot.data,'base64'));
+ }
+ if(migration&&!res.exceptionDetails){
+   const shot=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(local,'journal-culture.png'),Buffer.from(shot.data,'base64'));
+   const join=await send('Page.captureScreenshot',{format:'png',clip:{x:410,y:114,width:340,height:220,scale:2}});
+   fs.writeFileSync(path.join(local,'river-join.png'),Buffer.from(join.data,'base64'));
+ }
  if(river&&!res.exceptionDetails){
    for(const name of ['bend','fork','falls','delta','trunk','lake']){
      const check=name==='bend'?res:await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:'riverCase("'+name+'")'});
@@ -140,7 +186,18 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      }
    }
  }
- if(atlas&&!river&&!life&&!sculpt&&!surfaces&&process.argv.includes('--preview')){
+ if(building&&!res.exceptionDetails&&process.argv.includes('--preview')){
+   for(const scale of [160,78,28]){
+     await send('Runtime.evaluate',{expression:'magnify('+scale+'/frame.sx)'});
+     const shot=await send('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(path.join(root,'.local','atlas-build-'+scale+'.png'),Buffer.from(shot.data,'base64'));
+   }
+   const hill=await send('Runtime.evaluate',{expression:'focusHillside()',returnByValue:true});
+   console.log(JSON.stringify(hill));if(hill.exceptionDetails)process.exitCode=1;
+   const shot=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(root,'.local','atlas-build-slope.png'),Buffer.from(shot.data,'base64'));
+ }
+ if(atlas&&!building&&!river&&!life&&!sculpt&&!surfaces&&process.argv.includes('--preview')){
    const shots={forest:[110],spruce:[140,9],mixed:[105,10],tropical:[125,15],
      cherry:[128,'cherry'],bamboo:[128,'bamboo'],lotus:[128,'lotus'],flowers:[130,'poppy'],weeping:[136,'weeping']};
    for(const layer of ['biome','cover','terrain','relief',...Object.keys(shots)]){

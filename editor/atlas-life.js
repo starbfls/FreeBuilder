@@ -163,22 +163,90 @@ function atlasLifeMesh(id){
     }
     part=0;
   }
+  function elderTree(){
+    // Blend lighting across the crown, retaining sharper folds at leaf tips.
+    function foliage(a,b,c,tint,anchor,center){
+      for(const p of [a,b,c]){
+        const x=p[0]-center[0],y=p[1]-center[1],z=p[2]-center[2];
+        const len=Math.hypot(x,y,z)||1;
+        out.push(...p,...anchor,x/len,y/len,z/len,(tint>>16)/255,(tint>>8&255)/255,(tint&255)/255,lod);
+      }
+    }
+    const wood=0x63442e,base=[0,-.12,0],knee=[-.032,.23,.015],fork=[.032,.46,-.026];
+    const offset=(p,a,r,h)=>[p[0]+r*Math.cos(a),p[1]+h,p[2]+r*Math.sin(a)];
+    if(!lod){
+      stem(base,knee,.147,.096,wood,9);
+      stem(knee,fork,.098,.077,wood,8);
+    }
+    for(let j=0;j<10;j++){
+      const a=j*2.4,r=.115+.23*Math.sqrt(j/9),y=.898-.66*r+.071*Math.sin(j*4.4);
+      const head=offset([0,0,0],a,r,y);
+      const joint=offset(fork,a-.31,r*.58,(y-fork[1])*.38);
+      if(!lod){
+        stem(fork,joint,.048,.032,wood,5);
+        stem(joint,head,.033,.011,wood,5);
+      }
+      if(lod===1){
+        const root=offset(base,a,.16,.17);
+        stem(knee,root,.055,.036,wood,5);
+        stem(root,offset(root,a+.26,.16,-.095),.037,.008,wood,4);
+      }
+      // Split each limb into staggered, overlapping fans. Keep the lightest
+      // foliage on the outer shoots and a darker skirt below the branch.
+      for(let k=0;k<4;k++){
+        const d=a+k*2.39,bias=Math.sin(7.13*j+4.33*k);
+        const p=k?offset(head,d,.121+.019*bias,.056*bias):head;
+        const size=k ? .105+.014*bias:.16;
+        const tint=(j+k)%3;
+        const shade=[0x516e31,0x597733,0x648039][tint];
+        const mid=[0x809739,0x97a543,0x788f36][tint];
+        const sun=[0xb2bd55,0xa0b34a,0x9cad44][tint];
+        if(lod===1&&k)stem(head,p,.012,.004,wood,3);
+        const apex=offset(p,d,.19*size,size*.79),low=offset(p,d+.7,.13*size,-size*.58);
+        const rim=i=>offset(p,d+i*tau/7,size*(.87+.16*Math.cos(i*4.3+d)),size*.19*Math.sin(i*3.1+d));
+        for(let i=0;i<7;i++){
+          const u=rim(i),v=rim((i+1)%7);
+          if(lod===(k?1:0)){
+            foliage(low,u,v,shade,p,p);
+            foliage(u,apex,v,mid,p,p);
+          }
+          if(lod!==2)continue;
+          const angle=d+(i+.5)*tau/7,f=Math.sin(i*7.9+d);
+          const edge=offset(p,angle,size*(1.09+.18*f),size*(.32*f-.14));
+          const crest=offset(p,angle+.19,size*.63,size*(.57+.15*f));
+          const shoot=offset(crest,angle-.44,size*.41,size*(.16+.15*f));
+          foliage(u,edge,crest,mid,u,p);
+          foliage(crest,edge,v,mid,u,p);
+          foliage(u,crest,apex,mid,u,p);
+          foliage(crest,v,shoot,mid,u,p);
+          foliage(crest,shoot,u,mid,u,p);
+          for(const s of [-1,1]){
+            const bud=offset(crest,angle+s*.94,.028,.018+.013*f);
+            const blade=offset(bud,angle+s*.61,.023,.011*f);
+            const lip=offset(bud,angle+s*2.15,.016,-.009);
+            tri(crest,lip,bud,mid,crest);
+            tri(lip,blade,bud,sun,crest);
+          }
+          const leaf=offset(edge,angle+.45,size*.23,-size*.23);
+          tri(edge,leaf,v,mid,u);
+        }
+      }
+    }
+  }
   function monument(){
-    const ice=id==='iceFangs',arch=id==='windArch',tree=id==='elderTree'||id==='giantFig';
+    const ice=id==='iceFangs',arch=id==='windArch',tree=id==='giantFig';
     if(tree){
-      const broad=id==='giantFig',wood=broad?0x926041:0x62432e;
-      if(!lod)stem([0,-.16,0],[.025,.61,0],broad? .193:.124,broad? .119:.07,wood,10);
+      const wood=0x926041;
+      if(!lod)stem([0,-.16,0],[.025,.61,0],.193,.119,wood,10);
       for(let j=0;j<9;j++){
         const a=j*2.4,r=.21+.14*Math.sin(j*3.74),x=r*Math.cos(a),z=r*Math.sin(a),y=.88-r*.6+.09*Math.sin(j*5);
         const tip=[x,y,z],leaf=[0x496a32,0x829342,0x617b34][j%3];
         if(!lod){
           stem([.02,.37,0],tip,.06,.021,wood);
-          oval(x,y,z,.221,broad? .164:.187,.204,leaf);
+          oval(x,y,z,.221,.164,.204,leaf);
         }else if(lod===1){
-          if(broad){
-            stem([x,y,z],[x*.86,-.096,z*.91],.023,.012,wood,5);
-            stem([x+.065,y,z],[x+.059,.19+.12*Math.sin(a),z],.009,.004,wood,4);
-          }
+          stem([x,y,z],[x*.86,-.096,z*.91],.023,.012,wood,5);
+          stem([x+.065,y,z],[x+.059,.19+.12*Math.sin(a),z],.009,.004,wood,4);
           stem([0,.22,0],[.32*Math.cos(a),-.08,.32*Math.sin(a)],.064,.014,wood);
           oval(x*.93,y+.093,z,.156,.095,.15,j%2?0xa9b54b:0x93a347);
         }else for(let k=0;k<4;k++)oval(x+.153*Math.cos(k*1.6),y+.074,z+.15*Math.sin(k*1.6),.089,.065,.09,leaf,5);
@@ -233,7 +301,8 @@ function atlasLifeMesh(id){
   const make=typeof atlasFaunaModel==='function'?atlasFaunaModel:require('./atlas-fauna.js');
   const site=typeof atlasWildSite==='function'?atlasWildSite:require('./atlas-sites.js');
   for(;lod<3;lod++){
-    if(wild.sites.has(id))site(id,lod,oval,stem);
+    if(id==='elderTree')elderTree();
+    else if(wild.sites.has(id))site(id,lod,oval,stem);
     else if(monuments.has(id))monument();
     else if(wild.names[id]||wild.seabed.has(id))make(id,lod,oval,stem,p=>{part=p});
     else animal();

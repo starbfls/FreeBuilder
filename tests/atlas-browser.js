@@ -49,10 +49,12 @@ function focusForest(target,kind=0){
     if(!$('legend').children.length)throw Error('missing legend');
   }
   $('grid').click();magnify(36);$('in').click();$('fit').click();$('grid').click();
-  const data=store.pack(world);
+  construction.add('bench',31.5,12,4);
+  const data=store.pack(world,construction.snapshot());
   input('type','islands');input('size','0');input('ratio','80');
   if(serial!==1||world.w!==1024)throw Error('premature generation');
   $('generate').click();await ready();
+  if(construction.inChunk(0).length)throw Error('construction leaked');
   if(world.w!==64||world.c.water!==80)throw Error('preset');
   request(new File([data],'saved.atlas'));await ready();
   const read=$('timing').textContent;
@@ -61,7 +63,9 @@ function focusForest(target,kind=0){
   for(const key of ['biome','cover','canopy','snow','style','region','stand','floor']){
     if(!world.ecology[key].every((v,i)=>v===eco[key][i]))throw Error('ecology changed '+key);
   }
-  if(!store.pack(world).every((v,i)=>v===data[i]))throw Error('snapshot mismatch');
+  if(construction.get(1).turn!==4||construction.undo())throw Error('construction reload');
+  const saved=store.pack(world,construction.snapshot());
+  if(saved.length!==data.length||!saved.every((v,i)=>v===data[i]))throw Error('snapshot mismatch');
   if(before!==localStorage.getItem('landscape-v1'))throw Error('legacy save');
   const frameReady=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
   const start=performance.now();
@@ -134,7 +138,7 @@ function focusForest(target,kind=0){
   $('layer').value='biome';$('layer').onchange();
   if(reliefStats.trees||reliefStats.plants)throw Error('obscured data layer');
   $('layer').value='terrain';$('layer').onchange();
-  if(reliefStats.trees!==beforeTrees)throw Error('changed placement');
+  if(reliefStats.trees!==beforeTrees)throw Error('changed placement '+[beforeTrees,reliefStats.trees,frame.W,frame.sx,$('pos').textContent]);
   for(const s of [9,10,28.99,29.01,57.99,58.01,90,160]){
     magnify(s/frame.sx);
     if(!inRelief||gl.getError()||reliefStats.cachedPatches>512)throw Error('forest zoom '+s);

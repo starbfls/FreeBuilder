@@ -131,7 +131,7 @@ function atlasRiverIndex(w,h,wrap,curves){
   const cells=new Float32Array(w*h*2);
   function visit(fn){
     for(let i=0;i<curves.length;i+=12){
-      const x=curves[i],y=curves[i+1],pad=Math.max(curves[i+8],curves[i+9])+.17;
+      const x=curves[i],y=curves[i+1],pad=Math.max(curves[i+8],curves[i+9])+.30;
       const lo=Math.floor(Math.min(x,curves[i+2],curves[i+4],curves[i+6])-pad);
       const hi=Math.floor(Math.max(x,curves[i+2],curves[i+4],curves[i+6])+pad);
       const top=Math.max(0,Math.floor(Math.min(y,curves[i+3],curves[i+5],curves[i+7])-pad));
@@ -179,7 +179,7 @@ const atlasRiverShader=`
     ivec2 range=ivec2(texelFetch(riverIndex,ivec2(grid),0).rg);
     if(range.y==0)return land;
     vec2 local=p-grid;
-    float nearest=9.,radius=.1,rapid=0.,progress=0.;
+    float nearest=9.,radius=.1,rapid=0.;
     float unionEdge=9.;
     vec2 along=vec2(1.,0.);
     for(int k=0;k<range.y;k++){
@@ -188,7 +188,7 @@ const atlasRiverShader=`
       vec2 a=ab.xy,b=ab.zw,c=cd.xy,d=cd.zw;
       vec2 u=3.*(b-a),v=3.*(a-2.*b+c),w=d-a-u-v;
       vec2 prev=a;
-      float segmentEdge=9.;
+      float segmentEdge=9.,segmentT=0.;
       for(int j=1;j<=8;j++){
         float t=float(j)*.125;
         vec2 end=a+t*(u+t*(v+t*w));
@@ -197,19 +197,23 @@ const atlasRiverShader=`
         float s=t-(1.-f)*.125;
         float r=mix(info.x,info.y,s);
         float dist=length(local-prev-f*dir)-r;
-        segmentEdge=min(segmentEdge,dist);
-        if(dist<nearest){
-          nearest=dist;radius=r;
-          vec2 tangent=u+s*(2.*v+3.*w*s);
-          along=tangent/max(.0001,length(tangent));
-          progress=s;rapid=info.z;
-        }
+        if(dist<segmentEdge){segmentEdge=dist;segmentT=s;}
         prev=end;
       }
-      // Round the inside of a confluence once per curve, not per subdivision.
-      float fillet=min(.12,.52*min(info.x,info.y));
-      float joint=max(0.,fillet-abs(segmentEdge-unionEdge));
-      unionEdge=min(segmentEdge,unionEdge)-joint*joint/(4.*max(fillet,.001));
+      // Mix whole curves, never individual Bezier subdivisions. A hard
+      // switch of the radius produces a dark wedge inside a wider channel.
+      float r=mix(info.x,info.y,segmentT);
+      float gap=unionEdge-segmentEdge;
+      float fillet=clamp(.65*min(r,radius)+.055,.065,.185);
+      float joint=max(0.,fillet-abs(gap));
+      float band=clamp(.12+.37*max(radius,r),.14,.28);
+      float weight=smoothstep(-band,band,gap);
+      vec2 tangent=u+segmentT*(2.*v+3.*w*segmentT);
+      along=mix(along,tangent/max(.0001,length(tangent)),weight);
+      radius=mix(radius,r,weight);
+      rapid=mix(rapid,info.z*smoothstep(.0,.13,segmentT)*(1.-smoothstep(.29,.85,segmentT)),weight);
+      nearest=min(nearest,segmentEdge);
+      unionEdge=min(segmentEdge,unionEdge)-joint*joint/(4.*fillet);
     }
     if(nearest>.135)return land;
     vec4 patchNoise=textureLod(grain,p/4.,0.);
@@ -219,7 +223,8 @@ const atlasRiverShader=`
     float softness=aa+.024*smoothstep(.15,.55,radius);
     float wet=1.-smoothstep(-softness,softness,shore);
     float bank=1.-smoothstep(0.,.047+aa,shore);
-    float depth=smoothstep(.04,.96,-shore/min(radius,.44));
+    // A shared depth scale keeps tributaries and the main channel continuous.
+    float depth=smoothstep(.005,.36,-shore);
     float inland=fieldAt(p).r;
     float dry=smoothstep(.33,.86,inland);
     vec3 gravel=mix(vec3(.64,.57,.41),vec3(.79,.81,.78),relief.b);
@@ -234,12 +239,12 @@ const atlasRiverShader=`
     float second=textureLod(grain,(p-drift*(fract(phase+.5)-.5))*.5,0.).g;
     float ripple=mix(first,second,abs(2.*phase-1.));
     float foam=smoothstep(.6,.81,ripple+.09*grains.g);
-    float calm=smoothstep(.12,.52,radius);
+    float calm=smoothstep(.08,.44,-shore);
     channel=mix(channel,vec3(.20,.56,.61),calm*.43);
     channel+=.056*(ripple-.5)+.036*(patchNoise.r-.5);
     float glint=smoothstep(.52,.9,ripple)*smoothstep(.27,.75,grains.g);
     channel+=vec3(.145,.145,.12)*glint*smoothstep(42.,105.,zoom);
-    float cascade=rapid*smoothstep(.0,.13,progress)*(1.-smoothstep(.29,.85,progress));
+    float cascade=rapid;
     channel=mix(channel,vec3(.88,.97,.94),clamp(.045*foam+(.38+.45*foam)*cascade,0.,.86)*smoothstep(16.,61.,zoom));
     // The river replaces the surf line until it reaches the open water.
     channel=mix(mix(land,vec3(.31,.67,.71),.89),channel,smoothstep(.02,.99,inland));

@@ -1,7 +1,7 @@
 // Pure geography. Also serialized into a Blob worker for file:// installations.
 function createAtlasCore(drain=typeof atlasDrainage==='function'?atlasDrainage:require('./atlas-water.js')){
   const ecology=(typeof atlasEcology==='function'?atlasEcology:require('./atlas-ecology.js'))();
-  const version=3, side=32;
+  const version=4, side=32;
   const sizes=[[64,48],[128,80],[192,128],[320,192],[512,320],[768,512],[1024,640]];
   // water %, land nuclei, small-island noise, coastal roughness
   const types={

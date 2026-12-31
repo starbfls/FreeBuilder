@@ -29,17 +29,102 @@ function atlasPlantMesh(id){
       face(p,s,q,tint,a);face(q,s,t,tint,a);
     }
   }
+  const lowerSprays=[];
   function crown(origin,r,h,seed,k=1,n=6,tint=leaves){
-    const [x,y,z]=origin,top=[x+r*.08,y+h,z],base=[x,y-h*.78,z];
+    const [x,y,z]=origin;
+    const foliage=r>.041&&h>.032&&origin[1]>.22&&id!=='frostFir';
+    const phase=seed+x*31+z*13+y*23;
+    const top=[x+r*.08,y+h,z],base=[x,y-h*.78,z];
     const rim=j=>polar(x,y+.13*h*Math.cos(3*j+seed),z,r*(1+.11*Math.sin(2*j+seed)),tau*j/n+seed);
+    if(!foliage){
+      for(let j=0;j<n;j++){
+        const a=rim(j),b=rim((j+1)%n);
+        face(a,top,b,tint,origin,k);face(b,base,a,tint,origin,k*.74);
+      }
+      return;
+    }
+    // Shared vertex normals soften the core. The outline comes from smaller
+    // folded leaf sprays, with a different rhythm on each branch.
+    const ring=[];
     for(let j=0;j<n;j++){
-      const a=rim(j),b=rim((j+1)%n);
-      face(a,top,b,tint,origin,k);face(b,base,a,tint,origin,k*.74);
+      const a=tau*j/n+phase;
+      ring.push(polar(x,y+h*(.07+.24*Math.cos(phase+4*j)),z,r*(.83+.14*Math.sin(7.7*j+phase)),a));
+    }
+    function vertex(p){
+      const u=(p[0]-x)/r,v=(p[1]-y)/h,w=(p[2]-z)/r;
+      const len=Math.hypot(u,v,w)||1,shade=k*(.91+.14*v);
+      vertices.push(...p,...origin,u/len,v/len,w/len,tint[0]*shade,tint[1]*shade,tint[2]*shade,level);
+    }
+    for(let j=0;j<n;j++){
+      const a=ring[j],b=ring[(j+1)%n];
+      for(const p of [a,top,b,b,base,a])vertex(p);
+      // Keep coarse crowns inexpensive. Grow the underside only at close range.
+      if(level<2&&r>.069){
+        lowerSprays.push({a,b,origin,r,h,tint,k,angle:tau*(j+.5)/n+phase});
+      }
+      if(!level)continue;
+      const angle=tau*j/n+phase,noise=Math.sin(j*4.78+phase);
+      const shoulder=polar(x,y+h*(.54+.19*noise),z,r*.52,angle+.18);
+      const tip=polar(...a,r*(.32+.14*noise),angle+.25);
+      tip[1]+=h*(.27*noise-.14);
+      const side=polar(...a,r*.35,angle+1.36);
+      side[1]+=.22*h;
+      face(shoulder,side,tip,tint,origin,k*(1.02+.1*noise));
+      face(shoulder,tip,a,tint,origin,k*.85);
+      if(level===2){
+        const sprout=polar(...shoulder,r*.37,angle-.43);
+        sprout[1]+=h*(.24-.13*noise);
+        const fold=polar(...shoulder,r*.28,angle-1.42);
+        face(fold,sprout,side,tint,origin,k*(1.09-.09*noise));
+        face(fold,a,side,tint,origin,k*.98);
+      }
+    }
+  }
+  function needles(){
+    const larch=id==='pfLarch',cypress=id==='veCypress',cedar=id==='cedar';
+    const siberian=id==='siberianPine',pine=id==='snowPine';
+    const height=siberian?1.19:cedar?1.08:1.03;
+    const radius=cypress ? .126:cedar ? .19:siberian ? .329:larch ? .23:.257;
+    const green=cedar?color(0x315e47):siberian?color(0x305b50):leaves;
+    const tiers=larch?6:8;
+    if(!level)limb([0,-.06,0],[0,height*.96,0],cypress ? .021:.031,4);
+    for(let j=0;j<tiers;j++){
+      const t=j/tiers,y=height*((larch ? .31:.23)+(larch ? .69:.77)*t);
+      const r=radius*(cypress ? .82+.21*Math.sin(t*5)-.28*t:1-.89*t);
+      const n=j>=tiers-2?5:7;
+      const hub=[0,y+height*(1-t)*.092,0];
+      for(let i=0;i<n;i++){
+        const a=i*tau/n+j*2.39+.13*Math.sin(7*j+4*i);
+        const q=Math.sin(9.78*i+4.41*j),d=r*(.89+.15*q);
+        const rise=cypress ? .105:larch ? .046:cedar?-.043:pine?-.055:-.09;
+        const tip=polar(0,y+(rise+.04*q)*(1-.68*t),0,d,a);
+        const joint=polar(0,y+.024+.024*q,0,d*.53,a);
+        const anchor=[0,y,0],tone=.77+.31*t+.075*q;
+        if(!level&&j%2===1){
+          const peak=[0,Math.min(height,y+.22),0];
+          face(polar(0,y-.095,0,r*.7,a),peak,polar(0,y-.095,0,r*.7,a+tau/n),green,anchor,tone);
+        }
+        for(const s of [-1,1]){
+          const side=polar(0,tip[1]+.018,0,d*.71,a+s*.48);
+          if(level===(i%2===0?0:1)){
+            face(hub,side,tip,green,anchor,tone+.06*s);
+          }else if(level===2){
+            const fork=polar(...side,d*.32,a+s*.31);
+            fork[1]+=rise*.44+.024*q;
+            const spur=polar(...joint,d*.4,a+s*.29);
+            spur[1]+=(tip[1]-joint[1])*.63;
+            face(joint,side,fork,green,side,tone*.94);
+            face(fork,spur,joint,green,side,tone*1.14);
+            face(spur,tip,joint,green,side,tone*1.08);
+          }
+          if(level===1)face(hub,joint,side,green,anchor,tone*1.08);
+        }
+      }
     }
   }
   const botanical=typeof atlasBotanicalMesh==='function'?atlasBotanicalMesh:require('./atlas-botany.js');
-  const special=botanical(id,{face,limb,crown,polar,color,tau});
-  const conifer=['pfSpruce','pfLarch','snowPine','veCypress'].includes(id);
+  const conifer=['pfSpruce','pfLarch','snowPine','veCypress','cedar','siberianPine'].includes(id);
+  const special=conifer?needles:botanical(id,{face,limb,crown,polar,color,tau});
   const flat=['vePine','egAcacia','suPine'].includes(id);
   const herb=['grass','dryGrass','moss','reedBed'].includes(id);
   const shrub=id==='passShrub';
@@ -51,40 +136,6 @@ function atlasPlantMesh(id){
         const p=polar(0,-.013,0,u,a),tip=polar(0,.09+.025*((j+level)%4),0,u+.08,a);
         face(p,tip,polar(...p,.036,a+1.57),leaves,p,.85+j%3*.13);
         if(id==='reedBed'&&level===2&&j%3===0)crown(tip,.012,.04,j,.67,4);
-      }
-    }else if(conifer){
-      const larch=id==='pfLarch';
-      const narrow=id==='veCypress',radius=narrow ? .13:id==='pfLarch' ? .225:.245;
-      if(!level)limb([0,-.07,0],[0,.8,0],.032);
-      const tiers=larch?4:3;
-      for(let j=0;j<tiers;j++){
-        const y=larch ? .265+j*.177:.22+j*.214,r=radius*(1-j*(narrow ? .09:larch ? .195:.18));
-        const count=[7,8,12][level];
-        for(let l=0;l<count;l++){
-          const a=tau*l/count+j*1.35+level*.38;
-          const root=[0,y+.19,0];
-          if(!level){
-            face(polar(0,y,0,r,a),[0,y+(larch ? .274:.38),0],polar(0,y,0,r,a+tau/count),leaves,root,.77+.15*j);
-          }else{
-            const b=y+(level===2 ? .095:.015),d=r*(level===2 ? .86:1.13)*(.94+.14*Math.sin(l*8+j*4));
-            const tip=polar(0,b-.051+.035*Math.sin(l*8),0,d,a);
-            const crest=polar(0,b+.16,0,r*.39,a);
-            if(level===2&&!narrow){
-              const stem=polar(0,b+.045,0,r*.78,a);
-              for(const side of [-1,1]){
-                const twig=polar(0,b-.035,0,d*1.14,a+side*.19);
-                const spur=polar(0,b+.03,0,d*1.07,a+side*.09);
-                face(stem,twig,spur,leaves,root,1.14+.06*j);
-                face(tip,stem,spur,leaves,root,.92+.08*j);
-              }
-            }
-            for(const sign of [-1,1]){
-              const edge=polar(0,b,0,d*.85,a+sign*3.9/count);
-              face(tip,crest,edge,leaves,root,.85+.13*j+.065*sign);
-              face(edge,crest,root,leaves,root,.76+.14*j);
-            }
-          }
-        }
       }
     }else if(id==='palm'){
       const head=[.077,.81,0];
@@ -128,6 +179,19 @@ function atlasPlantMesh(id){
           }
         }
       }
+    }
+    if(level===2)for(const {a,b,origin,r,h,tint,k,angle} of lowerSprays){
+      const noise=Math.sin(angle*5.7+origin[0]*12);
+      const root=polar(...origin,r*.51,angle);
+      root[1]-=h*.27;
+      const fold=polar(...origin,r*.88,angle+.16);
+      fold[1]-=h*(.21+.18*noise);
+      const end=polar(...origin,r*(.82+.13*noise),angle-.12);
+      end[1]-=h*(.61+.19*noise);
+      face(a,fold,end,tint,root,k*.85);
+      face(fold,end,b,tint,root,k*.93);
+      face(a,end,root,tint,root,k*.71);
+      face(root,end,b,tint,root,k*.78);
     }
     ends.push(vertices.length/13);
   }
@@ -240,6 +304,20 @@ function atlasForest(gl,ecology,hash){
       vec3 p=mix(anchor,point,detail);
       float facing=variation.x;
       vec2 drift=vec2(0.);
+      if(motion==-2){
+        p.z*=mix(1.,slope.y,clamp(p.x,0.,1.));
+        p.y+=p.x*slope.x;
+        p.x*=variation.y;
+      }
+      if(motion==-1){
+        p.x*=variation.y;
+        // Instance metadata controls the two end walls and foundation depth.
+        int wall=int(floor(level*.25));
+        if(!shadow&&wall<3&&(wall & int(slope.x))!=0){gl_Position=vec4(2.,2.,2.,1.);return;}
+        if(wall==3){
+          if(p.y<0.)p.y*=1.+slope.y/.104;
+        }else if(p.y<-.01)p.y-=slope.y;
+      }
       if(motion==1){
         // A shared wind front with faster, weaker motion on the tips.
         float gust=sin(seconds*1.41+site.x*.79+site.y*.33+variation.x*.2);
@@ -306,7 +384,7 @@ function atlasForest(gl,ecology,hash){
       float asymmetry=motion>=2?0.:variation.w*.97;
       vec2 local=p.xz*vec2(1.+asymmetry,1.-asymmetry);
       local.x+=p.y*p.y*asymmetry*.56;
-      vec2 offset=turn*local*variation.y*site.w*grow;
+      vec2 offset=turn*local*(motion<0?1.:variation.y)*site.w*grow;
       float height=site.z+p.y*site.w*grow;
       vec2 n=turn*normal.xz;
       float light=.76+.29*abs(dot(n,vec2(-.5,-.35))+normal.y*.78);
@@ -316,7 +394,7 @@ function atlasForest(gl,ecology,hash){
         float a=float(gl_VertexID)*.78539816;
         vec2 disk=gl_VertexID==0?vec2(0.):vec2(cos(a),sin(a));
         offset=(disk*vec2(.34,.24)+vec2(.129,.092))*site.w*grow*max(0.,slope.w);
-        height=site.z+dot(offset,slope.xy)+.008;
+        height=site.z+(motion==-1?-slope.y*.5:dot(offset,slope.xy))+.008;
         paint=vec4(.041,.074,.042,gl_VertexID==0 ? .62:0.);
       }
       offset+=drift*grow;
@@ -338,8 +416,8 @@ function atlasForest(gl,ecology,hash){
   let seed,lifeSeed;
   function model(id,row){
     if(models.has(id))return models.get(id);
-    const {vertices,ends}=row.animal||row.landmark||row.benthic?atlasLifeMesh(id):atlasPlantMesh(id);
-    const mode=row.animal||row.benthic?wild.motion(id):
+    const {vertices,ends}=row.road?atlasRoadMesh(row.road,row.style):row.building?atlasArchitecture(row.kind,row.variant):row.animal||row.landmark||row.benthic?atlasLifeMesh(id):atlasPlantMesh(id);
+    const mode=row.road?-2:row.building?-1:row.animal||row.benthic?wild.motion(id):
       (row.landmark&&!['giantFig','elderTree'].includes(id))||['cactus','lily','duckweed'].includes(id)?0:1;
     const vao=gl.createVertexArray(),instances=gl.createBuffer();
     gl.bindVertexArray(vao);
@@ -364,7 +442,8 @@ function atlasForest(gl,ecology,hash){
     for(const g of models.values())g.count=0;
     const {x,y,sx,sy,width}=frame,{w,h}=world;
     stats.seabed=stats.animals=stats.monuments=stats.trees=stats.plants=stats.plantTriangles=stats.batches=0;
-    if(sx<=9)return;
+    stats.buildings=stats.hiddenPlants=0;stats.hits=[];
+    if(sx<=9&&!frame.lots?.occupied)return;
     const first=Math.max(0,Math.floor((-y/sy-2)/8)*8);
     const last=Math.min(h,(H-y)/sy+15);
     // Include crowns crossing the east/west seam, including the staggered
@@ -375,14 +454,46 @@ function atlasForest(gl,ecology,hash){
       const start=Math.max(0,Math.floor((-left/sx-2)/8)*8),end=Math.min(w,(W-left)/sx+2);
       for(let py=first;py<last;py+=8)for(let px=start;px<end;px+=8){
         const key=py*w+px;
-        let patch=patches.get(key);
-        if(!patch){
+        const lots=frame.lots;
+        let patch=sx>9?patches.get(key):null;
+        if(sx>9&&!patch){
           patch=atlasPlantPatch(world,heights,ecology,seed,px,py);
           patch=atlasLifePatch(world,heights,lifeSeed,px,py,patch);
           if(patches.size>=512)patches.delete(patches.keys().next().value);
-        }else patches.delete(key);
+        }else if(patch)patches.delete(key);
+        if(lots)for(const p of lots.visible(key)){
+          const cx=left+p.x*sx,cy=y+p.y*sy-(p.ground??p.viaduct?.z??p.z)*sx*.68;
+          if(cx< -2*sx||cx>W+2*sx||cy< -2*sy||cy>H+3*sx)continue;
+          if(p.road){
+            for(const segment of lots.roads.segments(p)){
+              const group=model('path:'+p.road.surface+segment.style,{road:p.road,style:segment.style});
+              const i=group.count++*12;
+              if(i===group.buffer.length){
+                const next=new Float32Array(i*2);next.set(group.buffer);group.buffer=next;
+              }
+              group.buffer.set([p.x+j*w+(segment.ox||0),p.y+(segment.oy||0),segment.z,1,segment.angle,segment.length,1,0,segment.rise,segment.width,-8,0],i);
+            }
+            if(sx>9)stats.hits.push({p,cx,cy});
+            continue;
+          }
+          const asset=atlasCatalogue.get(p.kind);
+          if(asset.group&&!atlasModels[p.kind]){loadCulture(asset.group);continue}
+          const variant=asset.group?0:p.row?(seed+p.id)&1:p.kind==='hunter-hut'?((seed+Math.imul(p.id,2654435761))>>>0)%3:0;
+          const group=model('build:'+p.kind+variant,{building:true,kind:p.kind,variant});
+          const i=group.count++*12;
+          if(i===group.buffer.length){
+            const next=new Float32Array(i*2);next.set(group.buffer);group.buffer=next;
+          }
+          group.buffer.set([p.x+j*w,p.y,p.z,1,p.angle,p.stretch||1,1,0,lots.joins(p),p.depth,1,p.row?2:p.kind==='hunter-hut'?1.5:.48],i);
+          stats.buildings++;
+          if(sx>9)stats.hits.push({p,cx,cy});
+        }
+        if(!patch)continue;
         patches.set(key,patch);
-        for(const row of patch){
+        lots?.observe(key,patch);
+        const plants=lots?.occupied?lots.plants(key,patch):patch;
+        stats.hiddenPlants+=patch.length-plants.length;
+        for(const row of plants){
           if(row.onset>=sx)continue;
           const localX=row.u<px-1?row.u+w:row.u;
           const rise=lift(row.u,row.v);
@@ -409,12 +520,12 @@ function atlasForest(gl,ecology,hash){
     const lod=sx>58?2:sx>29?1:0;
     // With a stationary camera only time changes. Instance buffers already
     // contain the projected set, so keep them across idle animation ticks.
-    const reuse=lastView&&lastView.x===x&&lastView.y===y&&lastView.sx===sx&&
+    const reuse=lastView&&lastView.assets===cultureVersion&&lastView.revision===frame.lots?.revision&&lastView.x===x&&lastView.y===y&&lastView.sx===sx&&
       lastView.W===W&&lastView.H===H&&lastView.repeat===repeat;
     if(!reuse){
       const counts={};
       collect(world,heights,frame,W,H,counts,lift);
-      lastView={x,y,sx,W,H,repeat,counts};
+      lastView={x,y,sx,W,H,repeat,counts,assets:cultureVersion,revision:frame.lots?.revision};
     }
     Object.assign(stats,lastView.counts);
     stats.reusedInstances=!!reuse;

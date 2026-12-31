@@ -118,7 +118,7 @@ function atlasWaters(world,network){
     const center=a?body(a):q,heading=(a?a.angle:angle)+(reverse?Math.PI:0);
     return fits(center,heading,length,width,false,blocked)?{...center,angle:heading}:null;
   }
-  function bridge(x,y,{angle,maxSpan=4,width=.18,blocked}={}){
+  function bridge(x,y,{angle,maxSpan=4,width=.18,blocked,grid=false}={}){
     const q=query(x,y);
     if(q?.type!=='river'||!(width>0&&width<=4))return null;
     const a=q.axis,dir=angle??a.angle+Math.PI/2;
@@ -126,10 +126,17 @@ function atlasWaters(world,network){
     const banks=[];
     for(const sign of [-1,1]){
       const normal=dir+(sign<0?Math.PI:0);
-      const bank=shore(a,normal,Math.min(16,maxSpan+.04));
+      const bank=shore(grid?q:a,normal,Math.min(16,maxSpan+.04));
       if(!bank||bank.type!=='land')return null;
-      const end=body(point(bank,normal,.105));
-      if(!end||!fits(end,normal,.12,width,true,blocked))return null;
+      // A grid-aligned crossing can meet an oblique bank. Move the
+      // abutment inland until its entire width has dry footing.
+      let end;
+      for(let d=.105;d<=(grid ? .62:.106);d+=.04){
+        const candidate=body(point(bank,normal,d));
+        if(!candidate||candidate.type!=='land')break;
+        if(fits(candidate,normal,.12,width,true,blocked)){end=candidate;break}
+      }
+      if(!end)return null;
       banks.push(end);
     }
     const span=Math.hypot(banks[1].x-banks[0].x,banks[1].y-banks[0].y);
@@ -177,7 +184,9 @@ function atlasWaters(world,network){
     }
     return null;
   }
-  const api={index,channel,query,shore,boat,bridge,waterfront,pick,axis:network.axis,
+  const api={index,channel,height,
+    get terrainHeights(){if(!heights)height(0,0);return heights},
+    query,shore,boat,bridge,waterfront,pick,axis:network.axis,
     setHeights(data){heights=data}};
   waterViews.set(world,api);
   return api;

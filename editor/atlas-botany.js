@@ -3,7 +3,7 @@
 function atlasBotanicalMesh(id,tools){
   const {face,limb,crown,polar,color,tau}=tools;
   const palette={
-    cherry:0xf7a9be,weeping:0xe98db0,bamboo:0x7d9d43,ginkgo:0xefbd36,cedar:0x315e47,
+    cherry:0xf7a9be,weeping:0xe98db0,bamboo:0x7d9d43,ginkgo:0xefbd36,
     blackPine:0x395d3b,wisteria:0x658449,osmanthus:0x618439,banana:0x72a63c,rowan:0x809143,
     olive:0x849465,baobab:0x809441,datePalm:0x788c45,mangrove:0x447443,willow:0x92ad4c,
     frostFir:0x426658,cactus:0x639455,fern:0x71a348,heather:0x77873e,lavender:0x879a68,
@@ -123,26 +123,62 @@ function atlasBotanicalMesh(id,tools){
       }
     }
   }
-  function pine(level){
-    const fir=id==='frostFir',snow=color(0xe4eff1);
-    if(!level)twig(base,[0,.98,0],.033);
-    for(let k=0;k<4;k++){
-      const h=.2+.185*k,r=(fir ? .263:.176)*(1-k*.185);
-      for(let j=0;j<7;j++){
-        const a=j*tau/7+k*.82+level*.41;
-        const y=h+level*.046,tip=[0,h+.327,0],anchor=[0,h+.162,0];
-        const e=polar(0,y-.045,0,r*(level ? .99:.86),a);
-        if(!level)face(e,tip,polar(0,y-.045,0,r*.86,a+tau/7),leaf,anchor,.82+.087*k);
-        else{
-          const stripe=polar(0,y+.082,0,r*.77,a);
-          for(const sign of [-1,1]){
-            const p=polar(0,y,0,r*.96,a+sign*.47);
-            face(e,p,stripe,leaf,anchor,.81+.08*k);
-            face(stripe,p,tip,fir?snow:leaf,anchor,.91+.045*k);
+  function frostFir(level){
+    const snow=color(0xe6f1f3),blue=color(0xb8d4de),tips=color(0x54826d);
+    const noise=n=>.5+.5*Math.sin(n*37.71+Math.sin(n*4.12)*8.1);
+    if(!level){
+      twig(base,[0,1.02,0],.024);
+      // A narrow evergreen core keeps the silhouette intact at low detail.
+      for(let k=0;k<4;k++){
+        const y=.18+k*.207,r=.165-k*.031;
+        for(let i=0;i<6;i++){
+          const a=i*tau/6+k;
+          face(polar(0,y,0,r,a),[0,y+.326,0],polar(0,y,0,r,a+tau/6),leaf,[0,y,0],.76+k*.065);
+        }
+      }
+    }
+    // Offset successive whorls and vary the weight of snow on each spray.
+    for(let k=0;k<7;k++){
+      const n=k<4?7:5;
+      for(let j=0;j<n;j++){
+        const m=k*11+j,a=j*tau/n+k*2.39+.29*noise(m);
+        const r=(.283-.032*k)*(.78+.29*noise(m+17));
+        const y=.31+.111*k+.063*noise(m+39);
+        const drop=r*(.36+.32*noise(m+24));
+        const root=[0,y,0],end=polar(0,y-drop,0,r,a);
+        const ridge=polar(0,y-drop*.34+.027,0,r*.48,a);
+        const load=noise(m+84);
+        for(const s of [-1,1]){
+          const side=polar(0,y-drop*.83,0,r*.72,a+s*.49);
+          // Keep alternating sprays and a few patches of snow in the distance.
+          const primary=(j+k)%2===0;
+          if(level===(primary?0:1)){
+            face(root,ridge,side,leaf,root,.82+.04*k);
+            face(side,ridge,end,leaf,root,.9+.035*k);
+          }
+          if(level===(primary&&load>.78?0:1)){
+            if(load<.28&&k<5)continue;
+            const edge=polar(0,y-drop*.64+.013,0,r*(.5+.17*load),a+s*.39);
+            const toe=polar(0,y-drop*(.62+.23*load)+.014,0,r*(.67+.27*load),a);
+            const cap=[ridge[0],ridge[1]+.016+.014*load,ridge[2]];
+            const tint=s===1?snow:blue;
+            face(root,cap,edge,tint,ridge,.87+.11*load);
+            face(cap,toe,edge,tint,ridge,.93+.07*load);
+            face(edge,toe,side,leaf,ridge,.74);
+          }else if(level===2){
+            const split=polar(...side,r*.29,a+s*.29);
+            split[1]-=.033;
+            const fork=polar(...ridge,r*.37,a+s*.41);
+            fork[1]-=drop*.59;
+            face(ridge,side,split,tips,side,.75+.18*load);
+            face(ridge,split,fork,leaf,side,1.09);
+            face(fork,end,ridge,tips,side,.95);
+            if(load>.54)face(fork,side,ridge,blue,side,.91);
           }
         }
       }
     }
+    if(!level)tuft([0,1.009,0],.046,.097,snow,1,5);
   }
   function aquatic(level){
     const floating=id==='duckweed',lotus=id==='lotus';
@@ -204,7 +240,7 @@ function atlasBotanicalMesh(id,tools){
   }
   if(id==='bamboo')return bamboo;
   if(id==='banana'||id==='datePalm')return fronds;
-  if(id==='cedar'||id==='frostFir')return pine;
+  if(id==='frostFir')return frostFir;
   if(['lotus','lily','duckweed'].includes(id))return aquatic;
   if(['cactus','fern','heather','lavender','plume','lupine','daisy','poppy','gentian','papyrus','cattail','iris'].includes(id))return ground;
   return tree;

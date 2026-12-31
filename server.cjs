@@ -24,9 +24,9 @@ function createServer(folder=path.join(__dirname,'saves'),url=origin){
   };
   // No asynchronous filesystem calls between the revision check and rename.
   return http.createServer(async(req,res)=>{
-    function send(code,body='',type='text/plain'){
+    function send(code,body='',type='text/plain',frame='DENY'){
       res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store',
-        'X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'});
+        'X-Content-Type-Options':'nosniff','X-Frame-Options':frame});
       res.end(body);
     }
     function json(data){send(200,JSON.stringify(data),'application/json')}
@@ -52,16 +52,17 @@ function createServer(folder=path.join(__dirname,'saves'),url=origin){
         return json(await command(db,payload));
       }
       if(req.method!=='GET')return send(405);
-      const asset=file==='/'?'editor.html':file.slice(1);
+      if(file==='/'){res.writeHead(302,{Location:'/editor/atlas.html'});res.end();return}
+      const asset=file.slice(1);
       if(!/^(?:(?:editor|index)\.html|(?:editor|core|vendor|packs)\/(?:[\w-]+\/)*[\w.-]+\.(?:js|css|html|png|webp))$/.test(asset))return send(404);
       const type={js:'text/javascript',html:'text/html',css:'text/css',png:'image/png',webp:'image/webp'}[asset.split('.').pop()];
-      send(200,fs.readFileSync(path.join(__dirname,asset)),type);
+      send(200,fs.readFileSync(path.join(__dirname,asset)),type,asset==='editor/atlas-world.html'?'SAMEORIGIN':'DENY');
     }catch(e){send(e.status||(e.code==='ENOENT'?404:500))}
   });
 }
 module.exports=createServer;
 if(require.main===module){
-  const open=()=>spawn('rundll32.exe',['url.dll,FileProtocolHandler',origin+'/editor.html'],{windowsHide:true});
+  const open=()=>spawn('rundll32.exe',['url.dll,FileProtocolHandler',origin+'/editor/atlas.html'],{windowsHide:true});
   const server=createServer();
   server.on('error',async e=>{
     if(e.code==='EADDRINUSE'&&process.argv.includes('--open')){
@@ -74,7 +75,7 @@ if(require.main===module){
     process.exitCode=1;
   });
   server.listen(port,'127.0.0.1',()=>{
-    console.log('Landscape editor  '+origin+'/editor.html  (Ctrl+C to stop)');
+    console.log('Landscape editor  '+origin+'/editor/atlas.html  (Ctrl+C to stop)');
     if(process.argv.includes('--open'))open();
   });
 }

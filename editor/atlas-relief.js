@@ -212,12 +212,12 @@ function atlasRelief(canvas){
       landmarks??=atlasLandmarks(gl,world,heights,core.hash(world.c.seed+'|sculpt'));
       landmarks.draw(frame,stats);
     }
-    if(!flat&&layerName==='terrain'&&sx>9){
+    if(!flat&&layerName==='terrain'&&(sx>9||sx>1&&frame.lots?.occupied)){
       if(!forest){
         forest=atlasForest(gl,core.ecology,core.hash);
         forest.reset(world);
       }
-      forest.draw(world,heights,frame,W,H,stats,landmarks.lift);
+      forest.draw(world,heights,frame,W,H,stats,landmarks?.lift);
     }
     return stats;
   }

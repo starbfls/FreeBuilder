@@ -3,42 +3,14 @@ const core=createAtlasCore(),store=atlasStore(core);
 const $=id=>document.getElementById(id);
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d');
 const paper=document.createElement('canvas'),ink=paper.getContext('2d');
-const defaults={terrain:'normal',rain:'normal',climate:'global'};
-const settings=Object.keys(defaults);
-const label=['微型','小型','标准','大型','巨型','超大型','史诗'];
-core.sizes.forEach(([w,h],i)=>$('size').add(new Option(label[i]+'　'+w+' × '+h,i)));
-$('size').value='4';
-function newSeed(){
-  $('seed').value=String(crypto.getRandomValues(new Uint32Array(1))[0]);
-}
-function config(){
-  const c={name:$('name').value.trim(),seed:$('seed').value.trim(),wrap:$('wrap').checked,
-    size:+$('size').value,type:$('type').value,ratio:$('ratio').value};
-  for(const key of settings)c[key]=$(key).value;
-  if(c.ratio==='legacy')for(const key of ['water','cores','islands','rough'])c[key]=world.c[key];
-  return core.resolve(c);
-}
-// The worker is self-contained so opening the project directly does not require CORS.
-function runWorker(){
-  const core=createAtlasCore();
-  self.onmessage=({data})=>{
-    try{
-      const progress=message=>self.postMessage({message});
-      const world=data instanceof ArrayBuffer?atlasStore(core).unpack(data):core.generate(data,progress);
-      const transfers=[world,world.landform,world.ecology,world.features,world.water]
-        .flatMap(layer=>Object.values(layer).filter(ArrayBuffer.isView).map(a=>a.buffer));
-      self.postMessage({world},transfers);
-    }catch(error){self.postMessage({error:error.message})}
-  };
-}
-const workerURL=URL.createObjectURL(new Blob([atlasEcology.toString(),'\n',atlasFeatures.toString(),'\n',atlasDrainage.toString(),'\n',createAtlasCore.toString(),'\n',atlasStore.toString(),'\n(',runWorker.toString(),')()'],{type:'text/javascript'}));
-let world,partition,job,waterways,serial=0;
+let world,lots,construction,partition,job,waterways,serial=0;
 let idleWorker,workerTimeout;
 function busy(message){
   $('status').textContent=message;
   $('save').disabled=$('png').disabled=!!message||!world;
-  $('settings').inert=!!message;
+  $('leave').disabled=!!message;
   $('open').disabled=!!message;
+  $('builder').inert=!!message;
   $('relief').disabled=!!message||!world;
 }
 function failure(message){
@@ -52,7 +24,7 @@ async function request(input){
   const started=performance.now(),loading=input instanceof File;
   try{
     if(loading){
-      if(input.size>6600000)throw Error('世界文件过大');
+      if(input.size>store.maxBytes)throw Error('世界文件过大');
       input=await input.arrayBuffer();
       if(token!==serial)return;
     }else core.validate(input);
@@ -79,10 +51,11 @@ async function request(input){
       stop(data.error);
       if(data.error)return;
       try{
-        reliefView?.reset();
-        world=data.world;partition=core.partition(world);
-        waterways=riverDrawing(world);
-        restore();report();rasterize();fit();
+        installWorld(data.world);
+        if(parent!==window){
+          const {c,w,h,continents,bodies,elevation,water}=world;
+          parent.postMessage({summary:{c,w,h,continents,bodies,elevation,water:{kind:water.kind}}},'*');
+        }
         $('timing').textContent=(loading?'读取 ':'生成 ')+Math.round(performance.now()-started)+' ms';
         busy('');
       }catch(error){failure(error.message)}
@@ -94,18 +67,12 @@ async function request(input){
 }
 function restore(){
   const c=world.c;
-  for(const key of ['name','seed','type','size',...settings]){
-    $(key).value=c[key]??defaults[key];
-  }
-  $('wrap').checked=c.wrap;
-  $('ratio').value=c.ratio||'legacy';
-  $('ratio').lastElementChild.hidden=$('ratio').value!=='legacy';
   $('title').textContent=c.name||'未命名地图';
-  $('empty').hidden=true;
+
 }
 function report(){
   const {w,h,c,mode,land,bodies,continents,chunks}=world;
-  const style=[...$('type').options].find(o=>o.value===mode).text;
+  const style=({continents:'多大陆',single:'盘古大陆',islands:'群岛',small:'小型大陆',inland:'七海与内陆',broken:'破碎大陆',earth:'类地球'})[mode]||mode;
   $('meta').textContent=style+'　'+w+' × '+h+'　种子 '+c.seed;
   $('stats').dataset.base=(w*h).toLocaleString('zh-CN')+' 格　海洋 '+((1-land/(w*h))*100).toFixed(1)+'%　大陆 '+continents+'　岛屿 '+(bodies-continents)+'　分区 '+chunks.length;
 }
@@ -331,8 +298,10 @@ function fit(){
 const still=matchMedia('(prefers-reduced-motion: reduce)');
 let natureTimer;
 function draw(){
+  if(suspended)return;
   clearTimeout(natureTimer);
   if(!world)return;
+  builder.layout();
   const {w,h,c}=world,W=canvas.clientWidth,H=canvas.clientHeight;
   const ratio=Math.min(2,window.devicePixelRatio||1);
   if(!W||!H)return;
@@ -344,11 +313,12 @@ function draw(){
   if(c.wrap&&zoom>1)panX%=width;
   else panX=limit(panX,(width-W)/2);
   const x=(W-width)/2+panX,y=(H-height)/2+panY;
-  frame={sx,sy,x,y,width,height,W,H,repeat:c.wrap&&zoom>1};
+  frame={sx,sy,x,y,width,height,W,H,lots,repeat:c.wrap&&zoom>1};
   const rw=Math.round(W*ratio),rh=Math.round(H*ratio);
   if(canvas.width!==rw||canvas.height!==rh){canvas.width=rw;canvas.height=rh}
   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
   surface.hidden=!inRelief;
+  builder.sync();
   $('relief').setAttribute('aria-pressed',String(inRelief));
   const detailed=!flatFallback&&$('layer').value==='terrain'&&sx>=2;
   if(inRelief||detailed){
@@ -409,10 +379,12 @@ canvas.onpointerleave=()=>$('pos').textContent='';
 canvas.onpointermove=e=>{
   if(!world||!frame)return;
   if(drag){
+    if(builder.tapping(e))return;
     panX+=e.offsetX-drag[0];panY+=e.offsetY-drag[1];
     drag=[e.offsetX,e.offsetY];draw();
   }
   if(inRelief){
+    if(builder.active())return;
     const q=frame.sx>9&&$('layer').value==='terrain'&&waterways.hydro.pick(frame,e.offsetX,e.offsetY);
     const names={sea:'海洋',lake:'湖泊',falls:'跌水'};
     $('pos').textContent=q?.type==='river'?
@@ -475,37 +447,20 @@ document.addEventListener('visibilitychange',()=>{
 });
 still.addEventListener('change',()=>{if(inRelief)draw()});
 $('layer').onchange=()=>{if(world){rasterize();draw()}};
-$('settings').oninput=e=>{
-  if(e.target.id==='name'){
-    if(world){
-      world.c.name=$('name').value.trim();
-      $('title').textContent=world.c.name||'未命名地图';
-    }
-    return;
-  }
-  if(e.target.id==='type'&&$('ratio').value==='legacy'){
-    $('ratio').value='60';$('ratio').lastElementChild.hidden=true;
-  }
-  if(world)$('status').textContent='参数已更改，生成后生效';
-};
-$('settings').onsubmit=e=>{
-  e.preventDefault();
-  try{request(config())}catch(error){failure(error.message)}
-};
-$('roll').onclick=()=>{
-  newSeed();$('seed').dispatchEvent(new Event('input',{bubbles:true}));
-};
 $('open').onclick=()=>$('file').click();
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
-  if(file)request(file);
+  if(file&&(!construction?.canUndo||confirm('打开存档将替换当前世界。确认已保存建设进度？')))request(file);
 };
 function download(blob,name){
   const link=document.createElement('a');
   link.href=URL.createObjectURL(blob);link.download=name;
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
-$('save').onclick=()=>download(new Blob([store.pack(world)]),$('title').textContent+'.atlas');
+$('save').onclick=()=>{
+  try{download(new Blob([store.pack(world,construction.snapshot())]),$('title').textContent+'.atlas')}
+  catch(error){failure(error.message)}
+};
 $('png').onclick=()=>{
   const output=document.createElement('canvas'),name=$('title').textContent+'-'+$('layer').selectedOptions[0].text;
   output.width=Math.max(1536,world.w*3);output.height=Math.round(output.width*.866*world.h/world.w);
@@ -514,5 +469,54 @@ $('png').onclick=()=>{
   waterways(brush,$('layer').value,0,0,output.width/world.w,output.height/world.h,output.width,output.height,false);
   output.toBlob(blob=>download(blob,name+'.png'));
 };
-newSeed();
+const builder=atlasTools();
 
+
+
+let suspended=false;
+function installWorld(next){
+  reliefView?.reset();
+  world=next;construction=atlasBuild(core,world);delete world.construction;partition=core.partition(world);
+  waterways=riverDrawing(world);
+  const lifeSeed=core.hash(world.c.seed+'|wildlife');
+  lots=atlasLots(world,construction,waterways.hydro,(x,y)=>
+    atlasLifePatch(world,waterways.hydro.terrainHeights,lifeSeed,x,y,[]));
+  builder.cancel();
+  if(parent!==window){inRelief=true;$('layer').value='terrain'}
+  restore();report();rasterize();
+  if(parent!==window)home();else fit();
+}
+function home(){
+  if(!world)return;
+  const {w,h}=world;
+  let site=construction.values().next().value;
+  if(!site){
+    let best=-Infinity;
+    for(let i=0;i<w*h;i+=5){
+      if(world.landform.form[i]!==1||world.water.kind[i]===2)continue;
+      const x=i%w,y=Math.floor(i/w);
+      if(y<6||y>=h-6||x<6||x>=w-6)continue;
+      const score=-(Math.abs(x/w-.5)+Math.abs(y/h-.5))*40-Math.abs(world.ecology.canopy[i]-22)*.35+
+        (world.water.kind[i]===3?15:0)+(world.ecology.biome[i]===10?8:0);
+      if(score>best){best=score;site={x:x+.5,y:y+.5}}
+    }
+  }
+  fit();if(!site||!frame)return;
+  zoom=Math.max(1,Math.min(83,frame.W/13)/frame.sx);
+  panX=(w/2-site.x)*frame.sx*zoom;
+  panY=((h/2-site.y)*frame.sy+(inRelief?waterways.hydro.height(site.x,site.y)*frame.sx*.68:0))*zoom;
+  draw();
+}
+$('home').onclick=home;
+$('leave').onclick=()=>{
+  if(parent===window){location.href='atlas.html';return}
+  suspended=true;clearTimeout(natureTimer);parent.postMessage({leave:true},'*');
+};
+window.addEventListener('message',e=>{
+  if(parent===window||e.source!==parent||(location.protocol!=='file:'&&e.origin!==location.origin))return;
+  if(e.data?.atlas&&!world){
+    try{installWorld(e.data.atlas);busy('')}catch(error){failure(error.message)}
+  }else if(e.data?.resume&&world){
+    suspended=false;world.c.name=e.data.name;restore();draw();
+  }
+});

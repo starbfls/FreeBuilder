@@ -2,7 +2,7 @@
 // Palette and placement IDs are shared with the ecology worker.
 function atlasFloraMesh(id,{twig,tuft,blade,bloom,face,polar,color,tau}){
   const palette={
-    elm:0x72973f,poplar:0x9dae49,chestnut:0x63833a,linden:0x94aa52,siberianPine:0x305b50,
+    elm:0x72973f,poplar:0x9dae49,chestnut:0x63833a,linden:0x94aa52,
     dwarfBirch:0x9d9040,juniper:0x466659,plum:0xcc3957,peach:0xf897a8,magnolia:0xffe6d4,
     camellia:0x32603c,dipterocarp:0x488044,treeFern:0x5c9d43,traveller:0x79a344,orchid:0x547934,
     euphrates:0xd9a032,dragonTree:0x819149,agave:0x5b9885,saguaro:0x51814a,azalea:0x599248,
@@ -58,10 +58,10 @@ function atlasFloraMesh(id,{twig,tuft,blade,bloom,face,polar,color,tau}){
     }
   }
   function evergreen(level){
-    const pine=id==='siberianPine',h=pine?1.16:.38;
-    if(!level)stem(origin,[0,h,0],pine? .047:.019);
+    const h=.38;
+    if(!level)stem(origin,[0,h,0],.019);
     for(let j=0;j<5;j++){
-      const y=h*(.24+j*.147),r=(pine? .301:.176)*(1-j*.149);
+      const y=h*(.24+j*.147),r=.176*(1-j*.149);
       if(!level)tuft([0,y,0],r,.254*h,leaf,.72+j*.091,7);
       else for(let k=0;k<6;k++){
         const a=k*1.047+j*2.4,p=polar(0,y,0,r,a);
@@ -70,7 +70,7 @@ function atlasFloraMesh(id,{twig,tuft,blade,bloom,face,polar,color,tau}){
           tuft(q,r*.42,.105*h,leaf,.94+.15*Math.sin(j+k));
         }else{
           for(const s of [-1,1])blade(p,a+s*2.46,.092*h,.065*h,.026*h,leaf,1.17);
-          if(!pine&&k===1)tuft(p,.013,.012,color(0x536780));
+          if(k===1)tuft(p,.013,.012,color(0x536780));
         }
       }
     }
@@ -186,7 +186,7 @@ function atlasFloraMesh(id,{twig,tuft,blade,bloom,face,polar,color,tau}){
       }
     }
   }
-  if(['siberianPine','juniper'].includes(id))return evergreen;
+  if(id==='juniper')return evergreen;
   if(['traveller','treeFern','dragonTree'].includes(id))return tropical;
   if(['agave','saguaro'].includes(id))return arid;
   if(['dwarfBirch','azalea','rose','blueberry','camellia','thorn'].includes(id))return brush;

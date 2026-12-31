@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>山河志</title>
+<link rel="stylesheet" href="atlas.css">
+</head>
+<body class="realm">
+<header><button id="leave">‹ 舆图</button><h1 id="title">山河志</h1><small id="meta"></small>
+<nav><button id="open">打开</button><input id="file" type="file" hidden accept=".atlas">
+<button id="png" disabled>导出图片</button><button id="save" disabled>保存世界</button></nav></header>
+<main>
+<div id="frame"><canvas aria-label="世界地图，可滚轮缩放、拖动平移"></canvas>
+<canvas id="surface" hidden aria-hidden="true" style="position:absolute;inset:0;pointer-events:none"></canvas>
+<canvas id="outline" aria-hidden="true" hidden></canvas>
+<div id="status" role="status"></div><span id="pos"></span></div>
+
+<div class="tools"><button id="relief" aria-pressed="false" disabled>3D</button><select id="layer" aria-label="地图图层"><option value="terrain">自然地貌</option><option value="biome">生态群落</option><option value="cover">植被覆盖</option><option value="landform">基础地势</option><option value="features">特殊地貌</option><option value="water">河流与湖泊</option><option value="basins">流域</option><option value="elevation">海拔</option><option value="temperature">年均气温</option><option value="rainfall">年降水量</option><option value="zone">气候区</option><option value="coast">海陆</option></select><label class="toggle"><input type="checkbox" id="grid">分区</label><button id="out" aria-label="缩小">−</button><button id="fit">全图</button><button id="in" aria-label="放大">＋</button><button id="home">驻地</button><button id="shelf">营造</button></div>
+<div id="builder" hidden>
+<div class="library"><select id="culture" aria-label="文化包"></select><input id="search" type="search" placeholder="查找素材" aria-label="查找素材"></div>
+<div id="catalogue" role="group" aria-label="建筑素材"></div>
+<div class="actions"><select id="tool" aria-label="自由建设"><option value="">自由建设</option><option value="move">移动</option><option value="remove">移除</option></select>
+<button id="turn" title="R">旋转</button><button id="undoBuild" title="Ctrl+Z">撤销</button><button id="redoBuild" title="Ctrl+Y">重做</button><button id="cancelBuild" title="Esc">取消</button>
+</div><div id="roadOptions" hidden><select id="shape" aria-label="道路形状"></select><select id="bridge" aria-label="桥梁类型"></select></div><small id="buildHint"></small></div>
+<details id="key"><summary>图例</summary><div class="legend" id="legend"></div><div class="foot"><span id="stats"></span><span id="timing"></span></div>
+</details></main>
+<script src="atlas-water.js"></script>
+<script src="atlas-features.js"></script>
+<script src="atlas-ecology.js"></script>
+<script src="atlas-core.js"></script>
+<script src="atlas-build.js"></script>
+<script src="atlas-store.js"></script>
+<script src="atlas-worker.js"></script>
+<script src="cultures/index.js"></script>
+<script src="cultures/transit-index.js"></script>
+<script src="atlas-roads.js"></script>
+<script src="atlas-hydro.js"></script>
+<script src="atlas-rivers.js"></script>
+<script src="atlas-flora.js"></script>
+<script src="atlas-botany.js"></script>
+<script src="atlas-wildlife.js"></script>
+<script src="atlas-fauna.js"></script>
+<script src="atlas-sites.js"></script>
+<script src="atlas-life.js"></script>
+<script src="atlas-forest.js"></script>
+<script src="atlas-surface.js"></script>
+<script src="atlas-sculpt.js"></script>
+<script src="atlas-relief.js"></script>
+<script src="icons/index.js"></script>
+<script src="atlas-rows.js"></script>
+<script src="atlas-lots.js"></script>
+<script src="atlas-architecture.js"></script>
+<script src="atlas-tools.js"></script>
+<script src="atlas.js"></script>
+</body></html>
