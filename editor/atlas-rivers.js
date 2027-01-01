@@ -55,7 +55,8 @@ function atlasChannelNetwork(world,draw){
     const ex=smooth?(dx+diff(x(b)-x(j)))*strength:dx*.34;
     const ey=smooth?(dy+y(b)-y(j))*strength:dy*.34;
     const outlet=world.elevation[j]<=0||kind[j]===2;
-    const start=branch?Math.min(.24,radius[i]*.42):radius[i]||radius[j];
+    const head=!radius[a]&&kind[a]!==2&&kind[i]===1;
+    const start=branch?Math.min(.24,radius[i]*.42):head?radius[i]*.38:radius[i]||radius[j];
     const end=branch?start*1.14:outlet?Math.min(1.48,start*1.24+.022):
       upstream[j]===i?radius[j]||start:Math.min(radius[j]||start,start*1.32);
     curves.push(X,Y,X+tx,Y+ty,X+dx-ex,Y+dy-ey,X+dx,Y+dy,
@@ -68,7 +69,7 @@ function atlasChannelNetwork(world,draw){
     if(a>=0&&kind[a]===2)line(a,i);
   }
   for(let k=0;k<fans.length;k+=2)line(fans[k],fans[k+1],true);
-  return {axis:{x,y,diff},curves,index:()=>atlasRiverIndex(w,h,c.wrap,curves)};
+  return {axis:{x,y,diff},curves,index:()=>atlasRiverIndex(w,h,c.wrap,curves,kind,world.elevation)};
 }
 if(typeof module!=='undefined')module.exports.network=atlasChannelNetwork;
 
@@ -127,7 +128,7 @@ function riverDrawing(world){
 // Index the same Bezier paths as the overview. Each occupied square
 // references only curves overlapping its bounds (including the riverbank).
 // Local coordinates keep precision across the repeating map seam.
-function atlasRiverIndex(w,h,wrap,curves){
+function atlasRiverIndex(w,h,wrap,curves,kind,elevation){
   const cells=new Float32Array(w*h*2);
   function visit(fn){
     for(let i=0;i<curves.length;i+=12){
@@ -158,8 +159,15 @@ function atlasRiverIndex(w,h,wrap,curves){
   });
   // A coarse occupancy mask keeps empty views from scheduling water ticks.
   const cols=Math.ceil(w/8),wet=new Uint8Array(cols*Math.ceil(h/8));
-  for(let i=0;i<w*h;i++)if(cells[2*i+1])wet[Math.floor(i/(w*8))*cols+((i%w)>>3)]=1;
-  function visible({x,y,sx,sy,W,H,repeat}){
+  for(let i=0;i<w*h;i++)if(cells[2*i+1]||kind[i]===2||elevation?.[i]<=0)wet[Math.floor(i/(w*8))*cols+((i%w)>>3)]=1;
+  function visible({x,y,sx,sy,W,H,repeat,bounds}){
+    if(bounds){
+      const t=Math.max(0,Math.floor(bounds.t/8)),b=Math.min(Math.ceil(h/8)-1,Math.floor(bounds.b/8));
+      for(let j=t;j<=b;j++)for(let i=Math.floor(bounds.l/8);i<=Math.floor(bounds.r/8);i++){
+        if((repeat||i>=0&&i<cols)&&wet[j*cols+(i%cols+cols)%cols])return true;
+      }
+      return false;
+    }
     const l=Math.floor(-x/sx/8),r=Math.floor((W-x)/sx/8);
     const t=Math.max(0,Math.floor(-y/sy/8)),b=Math.min(Math.ceil(h/8)-1,Math.floor(((H-y)/sy+12)/8));
     for(let j=t;j<=b;j++)for(let a=l;a<=r;a++){
@@ -172,9 +180,9 @@ function atlasRiverIndex(w,h,wrap,curves){
 }
 const atlasRiverShader=`
   uniform sampler2D riverIndex,riverLines;
-  uniform float seconds;
   vec4 curveData(int i){return texelFetch(riverLines,ivec2(i%1024,i/1024),0);}
   vec3 watercourse(vec3 land,vec2 p,vec4 relief){
+    p=clamp(p,vec2(0.),size);
     vec2 grid=min(floor(p),size-1.);
     ivec2 range=ivec2(texelFetch(riverIndex,ivec2(grid),0).rg);
     if(range.y==0)return land;
@@ -218,19 +226,20 @@ const atlasRiverShader=`
     if(nearest>.135)return land;
     vec4 patchNoise=textureLod(grain,p/4.,0.);
     vec4 grains=textureLod(grain,p,0.);
-    float shore=unionEdge+(.046*(patchNoise.r-.5)+.013*(grains.g-.5))*smoothstep(11.,52.,zoom);
+    float shore=unionEdge+(.103*(patchNoise.r-.5)+.023*(grains.g-.5))*smoothstep(11.,52.,zoom);
     float aa=clamp(1.05/zoom,.005,.081);
     float softness=aa+.024*smoothstep(.15,.55,radius);
     float wet=1.-smoothstep(-softness,softness,shore);
-    float bank=1.-smoothstep(0.,.047+aa,shore);
+    float bank=1.-smoothstep(.006,.078+aa,shore);
     // A shared depth scale keeps tributaries and the main channel continuous.
-    float depth=smoothstep(.005,.36,-shore);
+    float depth=smoothstep(.0,.046+.18*radius,-shore);
     float inland=fieldAt(p).r;
     float dry=smoothstep(.33,.86,inland);
-    vec3 gravel=mix(vec3(.64,.57,.41),vec3(.79,.81,.78),relief.b);
-    vec3 base=mix(land,gravel+(grains.g-.5)*.24,bank*dry*.63);
-    vec3 channel=mix(vec3(.36,.72,.69),vec3(.14,.46,.54),depth);
-    channel=mix(channel,vec3(.27,.56,.67),relief.b*.6);
+    vec3 gravel=mix(vec3(.814,.717,.502),vec3(.863,.9,.899),relief.b);
+    vec3 base=mix(land,gravel+(grains.g-.5)*.14,bank*dry*.91);
+    float fringe=smoothstep(.016,.052,shore)*(1.-smoothstep(.053,.133,shore));
+    base=mix(base,land*vec3(.83,.94,.79),fringe*dry*(.46+.47*grains.g)*(1.-relief.b));
+    vec3 channel=freshWater(depth,relief.b);
     // Two short, overlapping pulses keep texture coordinates bounded even
     // after hours of animation. Adjacent curve tangents share the same phase.
     float phase=fract(seconds*.67);
@@ -239,15 +248,16 @@ const atlasRiverShader=`
     float second=textureLod(grain,(p-drift*(fract(phase+.5)-.5))*.5,0.).g;
     float ripple=mix(first,second,abs(2.*phase-1.));
     float foam=smoothstep(.6,.81,ripple+.09*grains.g);
-    float calm=smoothstep(.08,.44,-shore);
-    channel=mix(channel,vec3(.20,.56,.61),calm*.43);
-    channel+=.056*(ripple-.5)+.036*(patchNoise.r-.5);
-    float glint=smoothstep(.52,.9,ripple)*smoothstep(.27,.75,grains.g);
-    channel+=vec3(.145,.145,.12)*glint*smoothstep(42.,105.,zoom);
+    channel+=.061*(ripple-.5)+.036*(patchNoise.r-.5);
+    channel+=vec3(.72,.74,.68)*glints(p,along,.64)*smoothstep(.006,.037,-shore);
+    float lip=1.-smoothstep(.001,.012+aa*.65,abs(shore+.016+.017*(ripple-.5)));
+    float close=smoothstep(21.,72.,zoom);
+    channel=mix(channel,vec3(.89,.99,.97),lip*close*(.21+.75*foam));
+    channel+=close*(.054*(first-.5)+.092*foam)*depth;
     float cascade=rapid;
-    channel=mix(channel,vec3(.88,.97,.94),clamp(.045*foam+(.38+.45*foam)*cascade,0.,.86)*smoothstep(16.,61.,zoom));
+    channel=mix(channel,vec3(.88,.97,.94),clamp(.078*foam+(.42+.51*foam)*cascade,0.,.86)*smoothstep(16.,61.,zoom));
     // The river replaces the surf line until it reaches the open water.
-    channel=mix(mix(land,vec3(.31,.67,.71),.89),channel,smoothstep(.02,.99,inland));
+    channel=mix(mix(freshWater(1.,relief.b),vec3(.31,.67,.71),relief.a),channel,smoothstep(.06,.68,inland));
     return mix(base,channel,wet*smoothstep(.0,.36,inland));
   }
 `;

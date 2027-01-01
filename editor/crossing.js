@@ -12,15 +12,17 @@ function crossingModel(plan){
     const approach=group(root);
     approach.rotation.y=d*step;
     const sign=group(approach,2.7,0,road.widths[d]+.25);
-    for(let n=0;n<6;n++)round(sign,n%2?0xf8e8ce:0xa8392b,0,.127+n*.25,0,.073,.255,.073,8);
-    for(const s of [-1,1]){
-      const arm=group(sign,0,1.56,0);
-      arm.rotation.x=s*.77;
-      box(arm,0xf6edd0,0,0,0,.085,.12,1.01);
-      for(const end of [-1,1])box(arm,0xb63125,.005,0,end*.417,.096,.126,.133);
-      round(sign,0x29302e,0,1.06,s*.143,.15,.13,.15,12).rotation.z=step*1.5;
-      stone(sign,0xe34928,.083,1.06,s*.143,.082);
-    }
+    routeControl.crossbuck({
+      post:(c,y,r,h)=>round(sign,c,0,y,0,r,h,r,8),
+      board(angle,c,x,y,z,w,h,d){
+        const arm=group(sign,0,y,0);arm.rotation.x=angle;
+        box(arm,c,x,0,z,w,h,d);
+      },
+      light(y,z,r,d,lens){
+        round(sign,0x29302e,0,y,z,r,d,r,12).rotation.z=step*1.5;
+        stone(sign,0xe34928,.083,y,z,lens);
+      }
+    });
   }
   return root;
 }

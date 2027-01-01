@@ -9,6 +9,8 @@
   for(const kind of Object.keys(atlasImports)){
     const mesh=atlasArchitecture(kind,0);
     assert(mesh.ends[2]&&mesh.vertices.every(Number.isFinite),kind);
+    assert(mesh.finish.length===mesh.vertices.length/13*2,kind+' material stride');
+    assert(mesh.finish.every((n,i)=>i%2?n<=7:n>=160),kind+' AO and material');
   }
   const {w,h}=world,hydro=waterways.hydro;
   let site;
@@ -38,7 +40,8 @@
   const rect=canvas.getBoundingClientRect();
   canvas.setPointerCapture=()=>{};
   for(let d=-3;d<=3;d++){
-    const clientX=rect.left+frame.x+(x+d)*frame.sx,clientY=rect.top+frame.y+y*frame.sy-hydro.height(x+d,y)*frame.sx*.68;
+    const [px,py]=frame.project(x+d,y,hydro.height(x+d,y));
+    const clientX=rect.left+px,clientY=rect.top+py;
     canvas.dispatchEvent(new PointerEvent(d===-3?'pointerdown':'pointermove',{clientX,clientY,buttons:1}));
   }
   canvas.dispatchEvent(new PointerEvent('pointerup'));delete canvas.setPointerCapture;

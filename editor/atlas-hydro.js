@@ -166,21 +166,32 @@ function atlasWaters(world,network){
     }
     return best;
   }
-  // Invert the rendered terrain projection front-to-back. Each vertical
-  // scan crosses at most two triangles per row. No GPU readback.
+  // Three line families contain every hex edge and centre-to-corner spoke.
+  // Intersect near to far, without a GPU depth readback.
   function pick(frame,px,py,relief=true){
-    const x=(px-frame.x)/frame.sx,y=(py-frame.y)/frame.sy;
+    const ray=frame.ray||((a,b,z=0)=>[(a-frame.x)/frame.sx,(b-frame.y+.68*z*frame.sx)/frame.sy]);
+    const [x,y]=ray(px,py);
+    if(!Number.isFinite(x+y))return null;
     if(!relief)return query(x,y);
-    const k=.68*frame.sx/frame.sy;
-    if(!Number.isFinite(x+y)||y>=h||y< -11*k||!c.wrap&&(x<0||x>=w))return null;
-    const dx=x-Math.floor(x);
-    for(let b=Math.min(h-1,Math.floor(y+k*11));b>=Math.max(0,Math.floor(y));b--){
-      let upper=b+1;
-      for(const lower of [b+1-dx,b]){
-        const a=upper-height(x,upper)*k-y,d=lower-height(x,lower)*k-y;
-        if(a>=0&&d<=0&&a>d)return query(x,lower+(upper-lower)*(-d)/(a-d));
-        upper=lower;
+    const [a,b]=ray(px,py,1),dx=a-x,dy=b-y;
+    // Split the camera ray at every terrain triangle boundary. Walk from
+    // the eye so steep overlapping slopes return the frontmost surface.
+    const cuts=[0,11];
+    for(const [u,v] of [[2*x,2*dx],[1.5*(y-.5)+x-.5,1.5*dy+dx],[1.5*(y-.5)-x-.5,1.5*dy-dx]]){
+      const end=u+11*v;
+      for(let i=Math.floor(Math.min(u,end))+1;i<Math.max(u,end);i++)cuts.push((i-u)/v);
+    }
+    cuts.sort((i,j)=>j-i);
+    let prev,above;
+    for(const z of cuts){
+      const u=x+z*dx,v=y+z*dy;
+      if(!valid(u,v)){prev=undefined;continue}
+      const d=z-height(u,v);
+      if(d<=1e-8){
+        const hit=prev===undefined?z:z+(prev-z)*d/(d-above);
+        return query(x+dx*hit,y+dy*hit);
       }
+      prev=z;above=d;
     }
     return null;
   }

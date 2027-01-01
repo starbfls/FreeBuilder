@@ -1,5 +1,3 @@
-const railVehicles=new Set(['cityTram','engine','passengerCoach','snowDiesel','blueCoach','freightVan']);
-const roadVehicles=new Set(['smTuk','blackCab','reindeerSleigh','frostCar','frostBus','carriage','coveredWagon','cultureBus','rickshaw']);
 // Axial offsets are relative to the anchor picked by the user.
 const footprints={
   office:[[0,0]],
@@ -69,19 +67,12 @@ function placementError(data,network=planRoads(data)){
       if(!footprints[i.type])continue;
       if(taken.has(k))return '地标或建筑占地重叠，请换个位置';
       if(vehicle){
-        const train=railVehicles.has(i.type);
-        if(route){
-          if(train&&(route.bridge||route.ports.length!==2||!rails(route.i.surface)))
-            return '车头和车厢需要陆地直轨或弯轨';
-          if(!train&&(route.i.surface==='rail'||route.i.shape==='circle'))
-            return '车辆不能放在专用铁路或环岛中心';
-        }else if(i.type==='reindeerSleigh'){
-          if(!Object.hasOwn(frost.colors,base))return '雪橇需要雪地或道路';
-        }else if(i.type==='rickshaw'){
-          if(!['square','suPaving'].includes(base))return '黄包车需要道路、石铺广场或青砖院';
-        }else if(i.type==='coveredWagon'){
-          if(!['drift','thaw','permafrost','frozenSquare','suPaving','suMoss','suAutumn','grass','meadow','moor','heath','turf','sand','shells','square'].includes(base))return '中世纪马车需要道路或开阔陆地';
-        }else if(train||!['square','frozenSquare'].includes(base))return train?'请先铺设铁轨':'请先铺设道路或石铺广场';
+        const error=transportError(i.type,route,{
+          snow:i.type==='reindeerSleigh'&&Object.hasOwn(frost.colors,base),
+          square:['square','frozenSquare'].includes(base),paving:['square','suPaving'].includes(base),
+          open:['drift','thaw','permafrost','frozenSquare','suPaving','suMoss','suAutumn','grass','meadow','moor','heath','turf','sand','shells','square'].includes(base)
+        });
+        if(error)return error;
       }else if(!naval && !hillside && !shoreSoils[base] && !pastoralPack.woods[base] && !(alpineTerrain.landmarks.has(i.type)&&alpineTerrain.levels[base]) && i.type!=='office' && !(i.type==='elderOak'&&['wheat','vegetables','plough'].includes(base))
         && !['upland','tableland','headland','alpGrass','drift','thaw','permafrost','frozenSquare','suPaving','suMoss','suAutumn','grass','meadow','square','sand','shells','turf','moor','heath'].includes(base)){
         return '地标和建筑需要草地、高地、沙滩、花甸或广场';

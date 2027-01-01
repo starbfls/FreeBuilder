@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>山河志</title>
+<title>FreeBuilder</title>
 <link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="sky.css">
 </head>
 <body class="creation">
 <main id="chartroom">
 <section class="folio">
-<div class="crest">✦</div><h1>山河志</h1><p class="subtitle">世 界 图 志</p>
-<div class="chart"><canvas id="chart" width="1000" height="625" aria-label="世界预览"></canvas><span id="seal">舆图</span></div>
-<p id="summary">北纬九十度　◆　南纬九十度</p>
+<h1 id="logo">FreeBuilder</h1>
+<div class="chart"><canvas id="chart" width="1000" height="625" aria-label="世界预览"></canvas></div>
 <button id="enter" class="brass" hidden>进入世界</button>
 </section>
-<section class="setup"><h2>绘制新世界</h2><form id="settings">
+<section class="setup"><h2>创建世界</h2><form id="settings">
 <label>名称<input id="name" maxlength="64" value="无名海域"></label>
 <label>种子<span class="pair"><input id="seed" maxlength="80" required autocomplete="off"><button type="button" id="roll">随机</button></span></label>
 <hr>
@@ -46,5 +46,7 @@
 <script src="atlas-worker.js"></script>
 <script>const core=createAtlasCore(),$=id=>document.getElementById(id);let world;</script>
 <script src="atlas-settings.js"></script>
+<script src="atlas-shelf.js"></script>
 <script src="atlas-create.js"></script>
+<script src="freebuilder.js"></script>
 </body></html>

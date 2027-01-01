@@ -194,7 +194,6 @@ if(!shared)try{
 const past=[],future=[];
 // Only a station edit may consume existing rail tiles. Keep the underlying
 // terrain and let normal validation reject conflicts with vehicles and roads.
-const railStations=new Set(['summitTerminus','christmasStation','winterStation','northStation','highlandStation','jiangnanStation']);
 function stationLayout(data,station){
   if(!railStations.has(station.type))return data;
   const cells=new Set(occupied(station).map(hexKey));
@@ -627,7 +626,7 @@ function poseTrain(model,i,route){
     model.rotation.y=mid.angle+(facing?Math.PI:0);
     model.position.x+=mid.axleX;
     model.position.z+=mid.axleZ;
-    const length=turn===1?.79:.4;
+    const length=vehicleLength(turn,true);
     model.scale.set(length,1,turn===1?1:.86);
   }
   for(const s of [-1,1]){
@@ -653,7 +652,7 @@ function poseCarriage(model,i,route){
   let scale=1;
   if(mid){
     const turn=Math.abs(mod6(route.ports[0]-route.ports[1])-3);
-    scale=Math.min(1,mid.width*.98,turn===2?.41:turn===1?.79:1);
+    scale=Math.min(1,mid.width*.98,vehicleLength(turn,false));
     model.position.x+=mid.x;
     model.position.z+=mid.z;
     model.rotation.y=mid.angle+(facing?Math.PI:0);
@@ -682,7 +681,7 @@ function alignVehicle(i,data=items,plan=network){
   const path=routeFor(plan,i);
   if(path&&i.type!=='steamer'){
     const d=path.ports[0];
-    i.rot=mod6(d+(mod6(i.rot-d+1)>=3?3:0));
+    i.rot=vehicleDirection(i.rot,d);
     return;
   }
   if(i.type==='steamer'&&plan.hydro.has(hexKey(i))){

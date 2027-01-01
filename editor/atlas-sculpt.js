@@ -91,19 +91,8 @@ function atlasSculpt(world,heights,seed){
     }
   }
 
-  // This is the same triangular plane as the base mesh and forest roots.
-  function node(x,y){
-    y=Math.min(h,Math.max(0,y));
-    const a=wrap(x-1),b=wrap(x),l=a<0?0:a,r=b>=w?w-1:b;
-    const t=Math.max(0,y-1)*w,s=Math.min(h-1,y)*w;
-    return (heights[t+l]+heights[t+r]+heights[s+l]+heights[s+r])*Math.min(11,w*.022)/1020;
-  }
-  function base(x,y){
-    const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b;
-    if(!u&&!v)return node(a,b);
-    const p=node(a+1,b),q=node(a,b+1);
-    return u+v<=1?node(a,b)*(1-u-v)+u*p+v*q:node(a+1,b+1)*(u+v-1)+(1-u)*q+(1-v)*p;
-  }
+  const groundHeight=typeof atlasGround==='function'?atlasGround:require('./atlas-forest.js').atlasGround;
+  function base(x,y){return groundHeight(world,heights,x,y).z}
   function field(x,y,mode){
     const row=Math.floor(y-.5),t=y-.5-row;
     function line(b){
@@ -245,20 +234,23 @@ function atlasLandmarks(gl,world,heights,seed){
     layout(location=1) in vec4 color;
     layout(location=2) in vec4 parent;
     layout(location=3) in float previous;
+    ${atlasProjectionShader}
+    ${atlasSunVertex}
     uniform vec4 view;
     uniform vec3 screen;
-    uniform float morph;
+    uniform float morph,baseX;
     out vec3 surface;
     out vec4 paint;
     void main(){
       float up=mix(previous,site.w,morph);
       float height=site.z+up+.002;
-      vec2 p=view.xy+site.xy*view.zw-vec2(0.,height*view.z*.68);
-      gl_Position=vec4((p/screen.xy*2.-1.)*vec2(1.,-1.),.85-1.6*site.y/screen.z-height*.01,1.);
+      gl_Position=projectScene(site.xy,height,view.xy,screen.xy,view.z);
+      sunCoord=fromSun(site.xy+vec2((view.x-baseX)/view.z,0.),height);
       surface=vec3(site.x,height,site.y*.866);
       paint=mix(parent,color,morph);
     }`);
   shader(gl.FRAGMENT_SHADER,`
+    ${atlasSunFragment}
     uniform sampler2D rockGrain;
     in vec3 surface;
     in vec4 paint;
@@ -268,7 +260,7 @@ function atlasLandmarks(gl,world,heights,seed){
       // Interpolate coverage and premultiplied pigments together at the shore.
       vec3 pigment=paint.rgb/paint.a;
       vec3 n=normalize(cross(dFdx(surface),dFdy(surface)));
-      float sunlight=dot(n,normalize(vec3(-.57,.82,-.38)));
+      float sunlight=dot(n,normalize(vec3(-.73,1.,.416)));
       vec2 uv=surface.xz+surface.y*vec2(.31,.77);
       vec4 texel=texture(rockGrain,uv*.5);
       float vein=1.-smoothstep(.012,.116,texel.a);
@@ -277,7 +269,7 @@ function atlasLandmarks(gl,world,heights,seed){
       float beds=surface.y*36.+sin(surface.x*1.57+surface.z*1.36)+texel.r;
       float layers=cos(beds)*(1.-smoothstep(.85,3.14,fwidth(beds)));
       float light=clamp(.887+.148*sunlight+detail+red*.093*layers,.57,1.13);
-      result=vec4(pigment*light,paint.a);
+      result=vec4(skyShade(pigment*light*vec3(1.04,1.018,1.),shelter()),paint.a);
     }`);
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
@@ -333,7 +325,7 @@ function atlasLandmarks(gl,world,heights,seed){
     return {vertices,indices,at,rise,n,points:points.byteLength+at*2+rise.byteLength};
   }
   let bytes=0;
-  function draw(frame,stats){
+  function prepare(frame,stats){
     const {x,y,W,H,width,sx,sy,repeat}=frame;
     visible.clear();
     stats.sculpted=stats.extraTriangles=0;
@@ -341,14 +333,12 @@ function atlasLandmarks(gl,world,heights,seed){
     n=sx<9?4:sx<15?8:sx<31?16:sx<74?32:64;
     const t=n===4?(sx-6)/3:n===8?(sx-9)/5:n===16?(sx-15)/13:n===32?(sx-31)/22:(sx-74)/37;
     const f=Math.min(1,t);blend=f*f*(3-2*f);
-    const top=Math.max(0,Math.floor((-y/sy)/4)*4),bottom=Math.min(world.h,(H-y)/sy+17);
-    gl.useProgram(program);gl.bindVertexArray(vao);
-    gl.uniform3f(screen,W,H,world.h);gl.uniform1f(morph,blend);
-    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-    for(let j=repeat?Math.floor(-x/width):0;j<=(repeat?Math.floor((W-x)/width):0);j++){
+    const {l,r,t:north,b}=frame.bounds;
+    const top=Math.max(0,Math.floor(north/4)*4),bottom=Math.min(world.h,b+3);
+    const draws=[];
+    for(let j=repeat?Math.floor(l/world.w):0;j<=(repeat?Math.floor(r/world.w):0);j++){
       const left=x+j*width;
-      gl.uniform4f(view,left,y,sx,sy);
-      const start=Math.max(0,Math.floor(-left/sx/4)*4),end=Math.min(world.w,(W-left)/sx);
+      const start=Math.max(0,Math.floor((l-j*world.w)/4)*4),end=Math.min(world.w,r-j*world.w);
       for(let py=top;py<bottom;py+=4)for(let px=start;px<end;px+=4){
         const key=py*world.w+px,patch=sculpt.patches.get(key);
         if(!patch)continue;
@@ -360,7 +350,7 @@ function atlasLandmarks(gl,world,heights,seed){
           }
           patch.max+=patch.forms.reduce((m,f)=>Math.max(m,f.rise*1.35),.45);
         }
-        if(y+py*sy-patch.max*sx*.68>H+sx*2||y+(py+4)*sy-patch.min*sx*.68< -sx)continue;
+        if(!frame.angle&&(y+py*sy-patch.max*sx*.68>H+sx*2||y+(py+4)*sy-patch.min*sx*.68< -sx))continue;
         const id=key*128+n;
         let g=cache.get(id);
         if(g)cache.delete(id);
@@ -373,7 +363,17 @@ function atlasLandmarks(gl,world,heights,seed){
         }
         cache.set(id,g);
         if(!g.at)continue;
-        visible.set(key,g);
+        visible.set(key,g);draws.push({g,left});
+      }
+    }
+    return ()=>{
+      gl.useProgram(program);gl.bindVertexArray(vao);
+      frame.sun.bind(program,frame.sunBox);
+      gl.uniform4fv(loc('lens'),frame.lens);gl.uniform1f(loc('baseX'),x);
+      gl.uniform3f(screen,W,H,world.h);gl.uniform1f(morph,blend);
+      gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+      for(const {g,left} of draws){
+        gl.uniform4f(view,left,y,sx,sy);
         gl.bindBuffer(gl.ARRAY_BUFFER,g.vertices);
         for(let l=0;l<4;l++){
           gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,l===3?1:4,gl.FLOAT,false,52,l*16);
@@ -382,9 +382,9 @@ function atlasLandmarks(gl,world,heights,seed){
         gl.drawElements(gl.TRIANGLES,g.at,gl.UNSIGNED_SHORT,0);
         stats.extraTriangles+=g.at/3;stats.sculpted++;
       }
-    }
-    stats.sculptBytes=bytes;
-    gl.disable(gl.BLEND);gl.bindVertexArray(null);
+      stats.sculptBytes=bytes;
+      gl.disable(gl.BLEND);gl.bindVertexArray(null);
+    };
   }
   function lift(x,y){
     if(!visible.size)return 0;
@@ -404,5 +404,5 @@ function atlasLandmarks(gl,world,heights,seed){
     for(const entry of cache.values())free(entry);
     gl.deleteProgram(program);gl.deleteVertexArray(vao);
   }
-  return {draw,lift,dispose};
+  return {prepare,lift,dispose};
 }

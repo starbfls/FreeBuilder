@@ -45,6 +45,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      "window.workerMessages=0;window.Worker=class extends Worker{postMessage(m){window.workerMessages++;super.postMessage(m)}}"});
  }
  const alpine=process.argv.includes('--alpine');
+ const transport=process.argv.includes('--transport');
  const migration=process.argv.includes('--migration');
  const journey=process.argv.includes('--journey');
  const atlas=process.argv.includes('--atlas');
@@ -54,6 +55,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  }
  await send('Page.navigate',{url:String(url)});
  await wait(3000);
+ if(atlas&&process.argv.includes('--icons')){
+   const render=await send('Runtime.evaluate',{expression:fs.readFileSync('tools/atlas-icons.js','utf8'),awaitPromise:true,returnByValue:true});
+   if(render.exceptionDetails)throw Error(render.exceptionDetails.exception.description);
+   const {keys,image}=render.result.value;
+   fs.writeFileSync('editor/icons/world.webp',Buffer.from(image.split(',')[1],'base64'));
+   fs.writeFileSync('editor/icons/world.js','const worldIcons='+JSON.stringify(keys)+';\n');
+   console.log(keys.length);return;
+ }
  const building=atlas&&process.argv.includes('--build');
  if(journey){
    const run=async expression=>{
@@ -87,13 +96,14 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    const form=fs.readFileSync('editor/atlas.html','utf8').match(/<form[\s\S]*?<\/form>/)[0];
    await send('Runtime.evaluate',{expression:"document.body.insertAdjacentHTML('beforeend',"+JSON.stringify(form)+");$('settings').hidden=true;"+fs.readFileSync('editor/atlas-settings.js','utf8')});
  }
+ const streets=atlas&&process.argv.includes('--streets');
  const river=atlas&&process.argv.includes('--river');
  const flora=atlas&&process.argv.includes('--flora');
  const life=flora||atlas&&process.argv.includes('--life');
  const sculpt=atlas&&process.argv.includes('--sculpt');
  const surfaces=atlas&&process.argv.includes('--surfaces');
  const stress=process.argv.includes('--large');
- const res=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:alpine?fs.readFileSync('tests/atlas-alpine.js','utf8'):migration?fs.readFileSync('tests/atlas-migration.js','utf8'):building?fs.readFileSync('tests/atlas-construction.js','utf8'):river?fs.readFileSync('tests/atlas-river.js','utf8'):atlas&&process.argv.includes('--profile')?fs.readFileSync('tests/atlas-profile.js','utf8'):life?fs.readFileSync('tests/atlas-life.js','utf8'):sculpt?fs.readFileSync('tests/atlas-sculpt.js','utf8'):surfaces?fs.readFileSync('tests/atlas-surface.js','utf8'):atlas?fs.readFileSync('tests/atlas-browser.js','utf8'):remote?fs.readFileSync('tests/http-save.js','utf8'):stress?fs.readFileSync('tests/large-world.js','utf8'):`(async()=>{
+ const res=await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:process.argv.includes('--slots')?fs.readFileSync('tests/atlas-slots.js','utf8'):streets?fs.readFileSync('tests/atlas-streets.js','utf8'):transport?fs.readFileSync('tests/atlas-transport.js','utf8'):alpine?fs.readFileSync('tests/atlas-alpine.js','utf8'):migration?fs.readFileSync('tests/atlas-migration.js','utf8'):building?fs.readFileSync('tests/atlas-construction.js','utf8'):river?fs.readFileSync('tests/atlas-river.js','utf8'):atlas&&process.argv.includes('--profile')?fs.readFileSync('tests/atlas-profile.js','utf8'):life?fs.readFileSync('tests/atlas-life.js','utf8'):sculpt?fs.readFileSync('tests/atlas-sculpt.js','utf8'):surfaces?fs.readFileSync('tests/atlas-surface.js','utf8'):atlas?fs.readFileSync('tests/atlas-browser.js','utf8'):remote?fs.readFileSync('tests/http-save.js','utf8'):stress?fs.readFileSync('tests/large-world.js','utf8'):`(async()=>{
  const pause=ms=>new Promise(r=>setTimeout(r,ms));
  async function until(fn,label){for(let n=0;n<150;n++){if(fn())return;await pause(100)}throw Error(label+' '+$('sync').textContent+' '+$('worldNotice').textContent)}
  const ready=()=>!document.body.inert&&!$('worldDialog').inert;
@@ -134,6 +144,18 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
  if(items.length!==600||!runtime.stats.overview||span!==savedSpan)throw Error('restore overview');
  return 'browser passed';
  })()`});
+ if(streets&&!res.exceptionDetails){
+   for(const name of Object.keys(res.result.value)){
+     const check=await send('Runtime.evaluate',{expression:'streetView("'+name+'")'});
+     if(check.exceptionDetails)throw Error(check.exceptionDetails.text);
+     const shot=await send('Page.captureScreenshot',{format:'png'});
+     fs.writeFileSync(path.join(local,'atlas-street-'+name+'.png'),Buffer.from(shot.data,'base64'));
+   }
+ }
+ if(transport&&!res.exceptionDetails){
+   const shot=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(local,'atlas-transport.png'),Buffer.from(shot.data,'base64'));
+ }
  if(alpine&&!res.exceptionDetails){
    const shot=await send('Page.captureScreenshot',{format:'png'});
    fs.writeFileSync(path.join(local,'atlas-alpine.png'),Buffer.from(shot.data,'base64'));
@@ -145,12 +167,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
    fs.writeFileSync(path.join(local,'river-join.png'),Buffer.from(join.data,'base64'));
  }
  if(river&&!res.exceptionDetails){
-   for(const name of ['bend','fork','falls','delta','trunk','lake']){
+   for(const name of ['bend','fork','falls','delta','trunk','lake','meadow']){
      const check=name==='bend'?res:await send('Runtime.evaluate',{awaitPromise:true,returnByValue:true,expression:'riverCase("'+name+'")'});
      console.log(JSON.stringify(check));if(check.exceptionDetails)process.exitCode=1;
      if(process.argv.includes('--preview')){
        const shot=await send('Page.captureScreenshot',{format:'png'});
        fs.writeFileSync(path.join(root,'.local','atlas-river-'+name+'.png'),Buffer.from(shot.data,'base64'));
+       if(name==='meadow'){
+         await send('Runtime.evaluate',{expression:"$('grid').click()"});
+         const grid=await send('Page.captureScreenshot',{format:'png'});
+         fs.writeFileSync(path.join(local,'atlas-hex.png'),Buffer.from(grid.data,'base64'));
+       }
      }
    }
  }
@@ -192,12 +219,26 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
      const shot=await send('Page.captureScreenshot',{format:'png'});
      fs.writeFileSync(path.join(root,'.local','atlas-build-'+scale+'.png'),Buffer.from(shot.data,'base64'));
    }
+   const ghost=await send('Runtime.evaluate',{expression:'magnify(160/frame.sx);focusGhost()',awaitPromise:true,returnByValue:true});
+   console.log(JSON.stringify(ghost));if(ghost.exceptionDetails)process.exitCode=1;
+   const previewShot=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(local,'atlas-ghost.png'),Buffer.from(previewShot.data,'base64'));
+   await send('Runtime.evaluate',{expression:'builder.cancel()'});
    const hill=await send('Runtime.evaluate',{expression:'focusHillside()',returnByValue:true});
    console.log(JSON.stringify(hill));if(hill.exceptionDetails)process.exitCode=1;
    const shot=await send('Page.captureScreenshot',{format:'png'});
    fs.writeFileSync(path.join(root,'.local','atlas-build-slope.png'),Buffer.from(shot.data,'base64'));
+   const sky=await send('Runtime.evaluate',{expression:'focusSky()',returnByValue:true});
+   console.log(JSON.stringify(sky));if(sky.exceptionDetails)process.exitCode=1;
+   if(process.argv.includes('--cover')){
+     const cover=await send('Runtime.evaluate',{expression:"draw();surface.toDataURL('image/webp',.94)",returnByValue:true});
+     fs.writeFileSync('editor/icons/cover.webp',Buffer.from(cover.result.value.split(',')[1],'base64'));
+   }
+   await wait(340);
+   const photo=await send('Page.captureScreenshot',{format:'png'});
+   fs.writeFileSync(path.join(local,'atlas-sky.png'),Buffer.from(photo.data,'base64'));
  }
- if(atlas&&!building&&!river&&!life&&!sculpt&&!surfaces&&process.argv.includes('--preview')){
+ if(atlas&&!streets&&!building&&!river&&!life&&!sculpt&&!surfaces&&process.argv.includes('--preview')){
    const shots={forest:[110],spruce:[140,9],mixed:[105,10],tropical:[125,15],
      cherry:[128,'cherry'],bamboo:[128,'bamboo'],lotus:[128,'lotus'],flowers:[130,'poppy'],weeping:[136,'weeping']};
    for(const layer of ['biome','cover','terrain','relief',...Object.keys(shots)]){

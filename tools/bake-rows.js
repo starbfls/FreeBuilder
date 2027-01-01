@@ -52,7 +52,10 @@ if(window.buildingAtlas){
           if(area<.000003)continue;
           const tint=m.material.color.clone();
           if(color)tint.multiply(new THREE.Color().fromBufferAttribute(color,indices[0]));
-          push(tint.getHex(),side*4+(area>.008?0:area>.0007?1:2),points);
+          // Keep the triangle stride and old row tags. Transparent materials
+          // use the spare tag range above 32, with 8-bit opacity.
+          const alpha=m.material.transparent&&m.material.opacity<1?32+16*Math.round(m.material.opacity*255):0;
+          push(tint.getHex(),alpha+side*4+(area>.008?0:area>.0007?1:2),points);
         }
       });
       if(!data.length)throw Error(id);

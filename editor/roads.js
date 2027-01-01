@@ -1,5 +1,5 @@
 const routeModels=new assets.Pool('routes',192);
-const roadTones={siStone:0x877e71,siInari:0x726556,siSteps:0x777569,suPath:0x697843,stone:0xab987c,dirt:0xb78a58,cobble:0x857a70,asphalt:0x505054,ledge:0x6a4832,board:0x775039,snow:0xd9e1df,rail:0x746e64,tram:0x56595a};
+const roadTones=routeControl.tones;
 const directionVector=d=>new THREE.Vector2(Math.cos(d*step),-Math.sin(d*step));
 const halfHex=width/2;
 function routeModel(plan){
@@ -17,7 +17,7 @@ function routeModel(plan){
     const from=directionVector(a).multiplyScalar(halfHex);
     const to=b==null?new THREE.Vector2():directionVector(b).multiplyScalar(halfHex);
     const tight=b!=null&&[1,5].includes(mod6(b-a));
-    const control=channel&&!bridge?.82:tight?.57:.34;
+    const control=routeControl(a,b,channel&&!bridge);
     const curve=new THREE.CubicBezierCurve(from,from.clone().multiplyScalar(control),to.clone().multiplyScalar(control),to);
     if(plan.ledge){
       const offset=new THREE.Vector2(plan.ledge.x,plan.ledge.z);
@@ -36,7 +36,7 @@ function routeModel(plan){
       const distance=Math.min(t,1-t)*length;
       const ease=THREE.MathUtils.smoothstep(distance,0,1.58);
       let w=THREE.MathUtils.lerp(widths[edge]??span,span,ease);
-      if(tight)w*=1-.49*Math.sin(Math.PI*t)**2;
+      if(tight)w*=1-routeControl.turnWidth*Math.sin(Math.PI*t)**2;
       if(channel&&!bridge)w*=1-.57*Math.sin(Math.PI*t)**2;
       // Keep the shared landing flat where stepped paths meet at a junction.
       const rampEnd=multi&&kind.startsWith('si')?.68:1;
@@ -112,9 +112,8 @@ function routeModel(plan){
     }
     for(const s of [-1,1]){
       if(railway){
-        const k=.58/span;
-        ribbon(0x282e2d,s*k-.063,s*k+.063,.077);
-        ribbon(0xb7b7ab,s*k-.036,s*k+.036,.092);
+        const k=routeControl.gauge/span;
+        for(const [color,r,h] of routeControl.track.ribbons)ribbon(color,s*k-r,s*k+r,h);
       }else if(kind==='asphalt'){
         for(const [offset,w,y,c] of londonBridge.avenueProfile.slice(1,4)){
           const d=s*Math.abs(offset);
@@ -125,7 +124,7 @@ function routeModel(plan){
       }
     }
     const paving=new THREE.Group();
-    const count=Math.ceil(length/(railway?.4:['ledge','board'].includes(kind)?.32:.43));
+    const count=Math.ceil(length/(railway?routeControl.track.spacing:['ledge','board'].includes(kind)?.32:.43));
     for(let j=0;j<count;j++){
       const t=(j+.5)/count,f=frame(t);
       if(multi&&t>.68)continue;
@@ -133,7 +132,10 @@ function routeModel(plan){
       unit.rotation.y=-Math.atan2(f.dir.y,f.dir.x);
       const row=group(unit);
       row.rotation.z=Math.atan2(frame(t+.01).h-frame(t-.01).h,length*.02);
-      if(railway)box(row,0x563d2a,0,.03,0,.158,.074,1.54*f.w);
+      if(railway){
+        const [color,y,width,height,span]=routeControl.track.sleeper;
+        box(row,color,0,y,0,width,height,span*f.w);
+      }
       if(!arched&&(kind==='siInari'||kind==='siStone'||kind==='siSteps')){
         const stairs=kind!=='siStone';
         const slab=stairs?unit:row;
@@ -160,7 +162,7 @@ function routeModel(plan){
       if(['stone','cobble','board'].includes(kind)){
         const cols=kind==='board'?1:kind==='stone'?2:5;
         for(let l=0;l<cols;l++){
-          const color=kind==='board'?0xaf7a4d:kind==='stone'?[0xdbc69e,0xcab896,0xe3caa5][(j+l)%3]:[0xad9e8c,0xafa99d,0x998e81][(j+l)%3];
+          const palette=routeControl.pavers[kind],color=palette[(j+l)%palette.length];
           box(row,color,0,.024,((l+.5)*2/cols-1)*f.w,length/count*.92,.062,f.w*1.86/cols);
         }
       }

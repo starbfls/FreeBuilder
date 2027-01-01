@@ -1,31 +1,82 @@
-# Landscape · 微缩箱庭开发交接
+# FreeBuilder
 
-新版主线已到第八阶段 C，已拆分生成页和建设页，接入文化建筑与首批道路交通规则。先读本页开头和水域接口，再按需查后面的旧版资料。项目根目录为 `D:\web\landscape`。单人、纯前端，目标是在可自定义的随机自然世界里自由建设文化聚落和交通网络。
+创建页和大世界已更名为 FreeBuilder，保留原存档库名。editor/freebuilder.js 放置 SVG 图标，editor/sky.css 控制布局，editor/atlas-tools.js 配置文化包主题色。大世界缩略图使用 editor/icons/world.js 和 world.webp。模型修改后运行 node tests/world-browser.cjs --atlas --icons，通过 tools/atlas-icons.js 调用大世界实际渲染器生成预览；随机模型取代表变体。运行 node tests/world-browser.cjs --atlas --build --preview --cover 更新创建页街景，再用 --atlas --journey 验证创建与返回。
+
+## 晴空箱庭界面与本机存档
+
+- editor/atlas.html 是创建页，editor/atlas-world.html 是建设页。sky.css 覆盖原样式。素材库收起后底部工具仍可用。点击世界名称改名，左上角标题返回。
+- atlas-shelf.js 通过 IndexedDB 保存各世界的完整 .atlas 快照和独立目录。新建或导入后可手动保存，建设、改名、撤销和重做后 850 ms 自动保存，Ctrl+S 手动保存，导出供跨浏览器备份。仅本浏览器有效，不跨设备同步。旧箱庭仍然走原存档。存档配额不足时请先导出。
+- 回归用 node tests/world-browser.cjs --atlas --slots 检查最大图自动保存、副本隔离、恢复和删除；--atlas --journey 检查创建及进出；--atlas --build --preview 检查建设面板。
+
+## 晴空箱庭 03 / 04
+
+- atlas-forest.js 近景松枝、阔叶叶簇、草叶花瓣与岸石，atlas-verge.js 控制花带、岸边和草地石组。保留实例化、种子以及原水域交互。atlas-surface.js 负责草地和湖海动态，atlas-rivers.js 负责沿河流向的水纹和岸线。水面为着色器动画，海面也参与可见区域动画调度。
+- 最大图 node tests/world-browser.cjs --atlas --preview 检查森林，--atlas --river --preview 检查七种近景。自然区平移 60 FPS，另测 --atlas --transport 密集建设 57 FPS。截图在 .local/atlas-spruce.png 和 .local/atlas-river-*.png。下一步为 05 街区建筑示范重制。
+
+## 晴空箱庭 01 / 02
+
+- 大世界 WebGL 的阳光、冷色阴影、近景五点 PCF、建筑局部 AO 和材质已经接入。阴影投射方向和着色法线要一起改，见 atlas-light.js、atlas-forest.js、atlas-relief.js、atlas-sculpt.js。没有修改 UI 和存档格式。
+- atlas-finishes.js 在 atlas-architecture.js 之前加载。skyParts 提供带倒角的块体、窗、门、花箱、雨棚、烟囱。新模型显式指定 skyMaterial。旧打包网格没有完整材质标签，skyFinish 用色值与法线推断；雾都联排另有色板。首次构建变体时以 48³ 局部占用网格估算顶点遮蔽，上传到属性 8，每顶点 2 字节，所有实例共享。不是全场景实时 AO。已在猎人小屋、长椅、路灯和联排窗沿使用新构件，尚未逐栋重建文化包。
+- 运行 node tests/world-browser.cjs --atlas --build --preview 生成 .local/atlas-sky.png 草地样片和 .local/atlas-build-160.png 雪地样片。--migration 检查导入模型，--transport 检查密集城镇与预览。最大图自然区平移 60 FPS，2029 项建设平移 58 FPS、P95 23.6 ms，预览 60 FPS。
+
+## 大世界美术 F
+
+- 大世界营造面板提供选择、选路、多选。再次点击取消，选中建筑后点空地移动，R 旋转，Esc 退出。选路可点所在格，道口用“切换线路”。多选按六边形拖动增选，从已选格开始减选，Shift 拖动平移。范围可选全部、仅道路、建筑与物件。Delete 批量移除，仅影响建设对象。批量移动以首选对象的首格为锚点，保留编号和朝向。车站、地标桥、路段与交通工具需单独移动。整批撤销和重做，不改存档格式。
+- `editor/atlas-tools.js` 负责交互和占地轮廓，`atlas-forest.js` 的 emit 统一正式模型和半透明预览，移除了按鼠标位置手绘道路的重复逻辑。按需渲染 1 像素的建设对象编号，按地形深度裁剪，不把植被当成可选对象。`atlas-lots.js` 按本地索引查格并验证，`atlas-build.js` 整批记一次历史。移除有车线路时必须同时选中车辆。
+- 最大图 1024 × 640，种子 486173，湿润。Chrome 无头复测 `node tests/world-browser.cjs --atlas` 生成 1591 ms、3D 419 ms、重载 962 ms、平移 60 FPS。加 `--transport` 验证 2029 项建设，重载 1009 ms，平移 59 FPS，近景连续预览 60 FPS。加载耗时有波动，另一次同规模建设重载 1400 ms。加 `--build --preview` 检查道口切换、格心吸附、增减选、移动碰撞和撤销，截图在 `.local/atlas-ghost.png`。单测用 `node tests/atlas-roads.cjs`、`node tests/atlas-build.cjs`、`node tests/atlas-hex.cjs`。
+
+## 大世界美术 E
+
+- 旧版和大世界共用 `editor/route-curve.js` 的轨距、曲线、轨面、枕木、铺装色板和道口部件。旧版仍使用 Three.js，大世界用 `atlas-roads.js` 与 `atlas-forest.js` 的实例网格。铁轨高度与车站衔接，平交道口跟随公路两端，桥梁和铁路道口参与投影。跨格河段共享抬高的接点，高架桥按谷底延长桥墩。
+- `editor/atlas-lots.js` 按占地生成城镇石板和乡间碎石遮罩，`atlas-relief.js` 局部更新纹理，`atlas-surface.js` 直接在地形着色，避免方形地基。铺装由占地推导，无新增存档字段。普通房屋仍不生成道路出口。
+- 最大图本机测试 `node tests/world-browser.cjs --atlas` 生成 759 ms、3D 198 ms、重载 517 ms、平移 60 FPS。另加 `--transport` 测试 2029 个建设对象，重载 637 ms，平移 60 FPS，P95 17.5 ms。分次测试数据仅供参考。加 `--streets` 检查道口与三类桥梁并输出 `.local/atlas-street-*.png`。单元测试 `node tests/atlas-roads.cjs`。
+
+## 大世界美术 C / D
+
+- 3D 自然地貌放大后，左键横拖转向、纵拖调俯角，右键、中键或 Shift 拖动平移。铺路时左键仍连铺。Q / E 和三档俯角保留。近景勾选网格显示地块，远景显示分区。
+- `editor/atlas-relief.js` 在 6–8 像素/格过渡到六边形，每块以中心与六个共边顶点组成 6 个三角面，复用 32 × 32 分区的索引。全图继续使用简化网格。奇数行右移半格，`atlas-grid.js` 负责吸附，`atlasGround` 在 `atlas-forest.js`，与 `atlas-hydro.js` 的射线拾取以及 `atlas-tools.js` 坡面预览对应。旧档坐标格式不变，坡地高度和河源宽度可能有变化。
+- 草色与湖水在 `atlas-surface.js`，河岸、流水和汇流在 `atlas-rivers.js`。新文件 `atlas-verge.js` 对可见区域按种子补野花、岸石和芦苇，复用植被缓存、建设遮挡和 LOD。无独立保存数据。
+- `node tests/atlas-hex.cjs` 校验 294 个扇区与拾取。浏览器测试用 `node tests/world-browser.cjs --atlas`，可分别追加 `--river --preview`、`--build --preview`、`--transport`。实景在 `.local/atlas-river-meadow.png`、`.local/atlas-river-lake.png`、`.local/atlas-hex.png`。
+- 最大图 1024 × 640 本机抽测，生成 1983 ms，切入 3D 411 ms，重载 1631 ms，连续平移 60 FPS，P95 17.5 ms。另测 2029 个建设对象重载 1754 ms，平移 60 FPS，P95 17.2 ms。
+
+## 大世界美术 A / B
+
+- 在 `editor/atlas-world.html` 的 3D 自然地貌中放大，Q / E 或箭头每次旋转 60°，角度按钮轮换 47°、36°、60°。全图和二维保持北向。镜头不写入存档。投影和逆变换共用 `editor/atlas-camera.js`，拾取用 `waterways.hydro.pick`，覆盖层用 `frame.project`。
+- `editor/atlas-light.js` 管理近景深度阴影图，静止镜头复用，远景淡出。建筑和树木等实例投影，山地未参与山体间投影。玻璃按源材质透明度单独绘制，北岸站重烘焙用 `node tools/bake-rows.cjs --transit`。草地和河岸进度见上文。
+- 最大图 1024 × 640 本机浏览器抽测，`node tests/world-browser.cjs --atlas` 生成 1955 ms，切入 3D 498 ms，平移 60 FPS。另跑 `node tests/world-browser.cjs --atlas --transport`，种子 486173，湿润，2029 个建设对象，平移 60 FPS，P95 17 ms。测试检查六个朝向、三档俯角、落点、透明面、阴影缓存及存档，结束后生成 `.local/atlas-transport.png`。平移帧率不代表静置动画刷新率。
+
+新版主线已到第八阶段 C，已拆分生成页和建设页，接入文化建筑、交通工具、聚落命名与小型文化组合。先读本页开头和水域接口，再按需查后面的旧版资料。项目根目录为 `D:\web\landscape`。单人、纯前端，目标是在可自定义的随机自然世界里自由建设文化聚落和交通网络。
 
 ## 新版进度与入口
 
 - 直接打开 `editor/atlas.html`。下列 atlas 文件均在 `editor/`。旧入口 `editor.html` 仍保留十二套文化包与旧存档。旧版 15000 项限制不适用于新版自然格数。
 - 第一至四阶段。 `atlas.js` 管界面和 Worker，点击生成才统一计算。`atlas-core.js` 管种子、大陆海洋、纬度气候、降水与海拔。分区 32×32，最大 1024×640 共 655360 格。保留连续海拔，建设按平原、丘陵、山地判断。`atlas-water.js` 生成河网与流域，`atlas-features.js` 生成稀有地貌。已取消岩性数据和山地侵蚀选项。
 - 第五至六阶段。 `atlas-ecology.js` 结合气候、降水、大陆偏好分配群落。干旱仍有绿色草地。植被覆盖、动物和火山均自动生成。`atlas-relief.js` 为自定义 WebGL2 渲染器，`atlas-surface.js` 与 `atlas-sculpt.js` 处理过渡、地表与特殊地貌。`atlas-forest.js`、`atlas-flora.js`、`atlas-botany.js` 负责分区实例化、植被变体和细节层级。
-- 第七阶段 A–F。 `atlas-wildlife.js`、`atlas-fauna.js`、`atlas-life.js`、`atlas-sites.js` 涵盖野生动物区系、群体、海洋生态、独立自然地标和近景生态动画。自然生成只用野生动物，飞行、觅食、游动均限所属格。`atlas-rivers.js` 负责河流近景，`atlas-hydro.js` 提供水域查询与候选落点。桥梁已接入建设。船只放置仍待接入。
+- 第七阶段 A–F。 `atlas-wildlife.js`、`atlas-fauna.js`、`atlas-life.js`、`atlas-sites.js` 涵盖野生动物区系、群体、海洋生态、独立自然地标和近景生态动画。自然生成只用野生动物，飞行、觅食、游动均限所属格。`atlas-rivers.js` 负责河流近景，`atlas-hydro.js` 提供水域查询与候选落点。桥梁和船只已接入建设。
 - `atlas-store.js` 当前写 v4 .atlas，兼容 v1/v2/v3，保存地理快照并重建派生数据。建设记录按需追加，文件上限 32 MiB。旧版 Three.js 模型按需离线转换，首批已接入三款雾都建筑。
 
 ## 第八阶段自由建设
 
 1. 已实现 `editor/atlas-build.js`。construction 提供 add、get、move、rotate、remove、undo、redo、inChunk 和 snapshot。坐标同水域查询，turn 为 0–5。dirty 仅含新旧锚点分区，atlas-lots.js 另按轮廓半径扩展跨区索引。重载后保留 ID 和下一个编号，清空历史。界面见下。保留种子和自然底图。文化包只提供人文素材，尤其水乡、港口不能覆盖原有地形、河网或植被。
-2. 已接入拾取、占地与冲突检测、轮廓预览、60° 旋转、移动、移除。平原和丘陵都能建设。允许直接在森林放建筑，按旋转后的实际轮廓隐藏冲突植被，保留周边树木。移走、删除或撤销后自动恢复。后续手动清除、人工种植需独立记录。
+2. 已接入拾取、占地与冲突检测、轮廓预览、60° 旋转、移动、移除。平原和丘陵都能建设。允许直接在森林放建筑，按实际占用格隐藏冲突植被，小物件沿用旋转轮廓，保留周边树木。移走、删除或撤销后自动恢复。后续手动清除、人工种植需独立记录。
 3. 生成或打开世界后进入 3D 自然地貌，放大到每格超过 9 像素。在「自由建设」中选素材图标，或在下拉菜单选择建筑、移动或移除。R 旋转，Esc 取消，Ctrl+Z/Y 撤销重做。移动时原位保留到新位置确认。仅在 3D 自然地貌显示，平面导出不含模型。
-   - atlas-tools.js 管交互，atlas-lots.js 用旋转矩形和水陆采样检测占地，按 8×8 格缓存遮挡，包含奇数行偏移和循环边界。atlas-forest.js 复用原始植被分区，只对受影响分区重算过滤，编辑后重新收集可见实例。atlas-architecture.js 提供三档模型。植被按根部位置判断，保留独立自然地标和动物。
-   - 第八阶段 C。atlasCatalogue 统一建筑名称、图标、占地与允许高差。按旋转轮廓与地表三角网的交点计算高低点，水平落位，按高差下延地基。独立自然地标按中心和尺寸近似避让。水面碰撞仍使用采样。
-   - 维多利亚住宅、爱德华式公寓和两格伦敦商业街各有两个稳定变体。同款同向接近左右端点 0.225 格内吸附，地基顶面高差不超过 0.004 时隐藏相邻端墙。拆除、移动、撤销、读档均重算。未改 v4 格式。其他建筑不吸附。
+   - atlas-tools.js 管交互，atlas-lots.js 对建筑按共享格判重，对独立小物件按旋转矩形与六边形分离轴检测占地，按 8×8 格缓存遮挡，包含奇数行偏移和循环边界。atlas-forest.js 复用原始植被分区，只对受影响分区重算过滤，编辑后重新收集可见实例。atlas-architecture.js 提供三档模型。植被按根部位置判断，保留独立自然地标。动物在占用区暂停显示，拆除后恢复，不修改种子生态数据。
+   - 第八阶段 C。atlasCatalogue 统一建筑名称、图标、占地与允许高差。按旋转轮廓与地表三角网的交点计算高低点，普通导入建筑不再附加整块矩形底座，按局部坡面下延模型底部。保留自带台阶、连排住宅结构和独立桥站标高。独立自然地标按中心和尺寸近似避让。水面碰撞仍使用采样。
+   - 维多利亚住宅、爱德华式公寓和两格伦敦商业街各有两个稳定变体。同款同向按相邻格连排，地基顶面高差不超过 0.004 时隐藏相邻端墙。拆除、移动、撤销、读档均重算。未改 v4 格式。其他建筑也吸附格心，仅指定类型连排。
    - 旧版建筑源变动后才运行 node tools/bake-rows.cjs，配合 tools/bake-rows.js 生成 editor/atlas-rows.js，运行时不依赖 Three.js。图标来自 editor/icons/。浏览器 --build --preview 同时检查街屋与丘陵，截图 .local/atlas-build-{160,78,28,slope}.png。
-4. 后续再做聚落识别与自由命名、组合放置和最大图压力测试。后续补交通工具。
+   - editor/atlas-grid.js 统一旧文化包的轴向占地、六方向旋转和奇数行偏移。atlasCell 按六边形斜边拾取。lots.propose 接收鼠标锚点，lots.shape 接收模型中心，建设记录保存中心。两种坐标不能混用。p.cells 同时供预览、占地、碰撞和植被过滤使用。新增多格建筑登记 atlasFootprints，自由装饰物登记 atlasProps，默认一格。
+   - 新旧入口共用 editor/route-curve.js 的弯道控制参数。新版 atlas-roads.js 生成两端曲线数据，atlas-forest.js 在顶点着色器中弯曲路面、轨枕和钢轨，atlas-lots.js 沿曲线过滤植物。改动后跑 node tests/atlas-roads.cjs、node tests/atlas-build.cjs 和浏览器建设、山地测试。
+4. 无工具时点击地图建筑、车辆或船只选中，再点取消。选中后可移动、R 旋转、Delete 删除，Esc 取消。选中相邻建筑可给聚落命名，名称存在锚点建筑的可选 name 字段。点击时沿相邻六边形查询聚落，保留多个已命名中心，删除名称所在的建筑也会移除其标签。editor/atlas-groups.js 有十二组各三栋建筑的小组合，随 R 旋转，组内不含地形，放置和撤销均为整组。
+5. 交通模型由 node tools/bake-rows.cjs --vehicles 从旧版离线转换，原模型不变时不用重新生成。editor/cultures/vehicle-index.js 只提供索引。vehicles.js 和 vessels.js 按需加载，共 15 种陆路交通、23 种船只。
+   - editor/transport-rules.js 共用车辆分类、道路条件、朝向和转弯比例。editor/route-curve.js 共用路形端口、轨距和弯道参数。editor/atlas-transport.js 直接从 atlas-roads.js 已渲染的弯道采样定位车身和车钩，路网编辑后重算。新版 WebGL2 渲染器和旧版 Three.js 保留各自的几何实现。车站允许覆盖同格铁路，站房与被替换的轨道一起撤销。占用中的轨道先移走车辆。
+   - 船只使用 atlas-hydro.js 的 boat 查询，按水域和船身尺寸校验，在河流上沿河道切线对齐。车辆和船只均为静态场景素材，尚无自动行驶。
+   - 回归命令为 node tests/atlas-roads.cjs、node tests/atlas-build.cjs、node tests/world-browser.cjs --atlas --transport、--atlas --migration、--atlas --build、--atlas --alpine 和不加参数的旧版浏览器测试。交通测试截图输出到 .local/atlas-transport.png。
 
 ### 文化与道路迁移
 
 - 从 editor/atlas.html 生成或打开世界，进入后由 atlas-world.html 承载 3D 建设。atlas-create.js 通过消息移交数据，返回舆图可继续建设。服务根路径默认进入新版。旧 editor.html 仍供旧存档及烘焙使用。
 - editor/cultures/ 存放十二组文化模型和交通模型，索引先载入，几何按组加载。旧素材变化才运行 node tools/bake-rows.cjs --cultures 和 node tools/bake-rows.cjs --transit。新增 95 + 9 件。
-- atlas-roads.js 负责奇数行偏移路网、邻接、站口、平交和桥面。13 路面 × 9 形态 × 4 桥型选项，按 path-路面-形态-桥型 写入 v4。桥头检查依赖 atlas-hydro.js。渲染按可见半段实例化。
+- atlas-roads.js 负责奇数行偏移路网、邻接、站口、平交和桥面。界面仅显示 13 种路面，自动连接并随路面配桥。内部仍能读取 9 种形态与 4 种桥型，按 path-路面-形态-桥型 写入 v4。桥头检查依赖 atlas-hydro.js。渲染按可见半段实例化。
 - 山体铁路按直线穿山。atlas-roads.js 沿两端各取最多 24 格地形，按覆土与地形强度区分路堑和隧道，积雪影响洞门。洞口随邻接派生，隐藏内部轨道，洞门间按坐标实例化岩峰和碎石，积雪区改用雪峰，保留地表拾取，不修改高程。悬崖栈道按横坡偏移，端点共享，禁止分岔和平交。跨谷高架按路面选木、石或钢结构。工程状态不写入存档。运行 node tests/world-browser.cjs --atlas --alpine 检查最大地图读档和实景，截图 .local/atlas-alpine.png。
 - 河道汇流按曲线混合切线和宽度，水深用合并岸线的统一距离。仅影响着色，不改存档和水系生成。
 - 回归用 node tests/atlas-roads.cjs 和 node tests/world-browser.cjs --atlas，后者分别追加 --journey、--journey --http、--migration、--river --preview 检查入口、素材接桥和河流。截图在 .local/。
@@ -74,7 +125,14 @@ node tests/world-browser.cjs --atlas --river --preview
 
 最大图回归分别记录生成、读档、切换三维、移动帧率和最慢帧。此前湿润、多山、全球气候、大陆、海洋 60%、种子 486173 的本机记录为生成 1394 ms、读档 738 ms、切换 51 ms、移动约 60 FPS、最慢帧 22.4 ms。仅作同环境对照。
 
-交接时 main 的 HEAD 为 `1fc34fb`。更新前已有 45 个修改、6 个删除、43 个未跟踪文件，包含新版 atlas 模块和测试。用 `git status --short` 复核，避免漏掉未跟踪源码或覆盖现有工作。本次未提交。
+本次对照 main 的 895baa6 和 9e37fe6 检查第八阶段。9e37fe6 将生成和建设拆页，新增 v4 建设记录、文化素材烘焙、旧版模型加载和独立道路渲染。当前修复尚未提交，记得纳入 editor/atlas-grid.js 与 editor/route-curve.js。
+
+### 第八阶段核查与待办
+
+- 已修正预览和实际落点脱节、格缝朝向线、连排小数坐标吸附、道路和桥型冗余下拉框。建筑、道路、桥站使用同一格心规则。
+- 旧 v4 自由坐标建筑加载时会显示在最近的对应格。旧记录保留原值，移位后写入吸附中心。原本密集的建筑可能落在相同格或不合适的岸边。尚无旧档冲突迁移工具，不要自动删除或覆盖旧档。
+- 最大地图 Chrome 隔离测试，1024×640，种子 486173，湿润。交通脚本生成 1747 ms，首次切换三维 703 ms，加入 2000 项建设内容耗时 169 ms，共 2029 项，重新读档 1608 ms。近景平移测试时建筑与载具计数 661，均值 60 FPS，帧耗时 P95 为 17.1 ms。数据为本机短测，不能作为其他设备或持续运行的保证。
+- 后续可做临水建筑的正式放置、手动清除与种植、老存档冲突提示。动物避让采用局部隐藏与恢复，不做跨格寻路。文化组合目前为小型预设，未迁移旧版带有地形的整套街区。
 
 ## 新版随机世界 · 水域接入（第七阶段 F）
 
@@ -82,7 +140,7 @@ node tests/world-browser.cjs --atlas --river --preview
 
 - `editor/atlas-hydro.js` 的 `atlasWaters(world)` 每个世界共用一个只读查询服务。平面坐标按格计，y 向南，角度用弧度。z 为三维地表渲染高度，水面沿用地形曲面。
 - `query(x,y)` 返回 land、river、falls、lake 或 sea。河道提供名义宽度、等级与切线。精确像素边缘的噪声不参与碰撞。用 `pick(frame,px,py)` 反投影基础地形，独立模型遮挡需由建设工具另行判断。
-- `boat(x,y,{length,width,angle,reverse,blocked})`、`bridge(x,y,{angle,width,maxSpan,blocked})`、`waterfront(x,y,{angle,depth,reach,width,blocked})` 返回候选位姿或 null。blocked 接收采样点，未来接入已占用空间索引。建设工具负责最终占地、模型适配、保存、撤销。当前未接入放置界面。
+- `boat(x,y,{length,width,angle,reverse,blocked})`、`bridge(x,y,{angle,width,maxSpan,blocked})`、`waterfront(x,y,{angle,depth,reach,width,blocked})` 返回候选位姿或 null。blocked 接收采样点，未来接入已占用空间索引。建设工具负责最终占地、模型适配、保存、撤销。船与桥已接入，waterfront 仍为候选接口。
 - `node tests/atlas-hydro.cjs`、`node tests/atlas-life.cjs`、`node tests/world-browser.cjs --atlas --river --preview`。截图位于项目 .local 目录。
 
 ---

@@ -1,19 +1,23 @@
 // Odd-row cell centres match the atlas terrain. Each side owns half of an
 // edge. A connection is valid only when both sockets accept one another.
+const roadCell=typeof atlasCell==='function'?atlasCell:require('./atlas-grid.js').atlasCell;
+const atlasControl=typeof module==='undefined'?routeControl:require('./route-curve.js');
 const atlasSurfaces={
-  dirt:['泥土路',.123,0xb38a5b],stone:['石板路',.131,0xb3a896],cobble:['鹅卵石路',.172,0x897e70],
-  asphalt:['城市马路',.213,0x535962],board:['木栈道',.127,0x95633b],ledge:['悬崖栈道',.091,0x83573b],
-  snow:['雪地小径',.133,0xd3dad7],rail:['铁路',.17,0x65594e],tram:['有轨街道',.219,0x797574],
-  suPath:['青苔石径',.114,0x7b866d],siStone:['城下石畳',.15,0x898783],siSteps:['山间石阶',.128,0xa3967d],siInari:['千本鸟居',.134,0x967558]
+  dirt:['泥土路',.123],stone:['石板路',.131],cobble:['鹅卵石路',.172],
+  asphalt:['城市马路',.213],board:['木栈道',.127],ledge:['悬崖栈道',.091],
+  snow:['雪地小径',.133],rail:['铁路',.17],tram:['有轨街道',.219],
+  suPath:['青苔石径',.114],siStone:['城下石畳',.15],siSteps:['山间石阶',.128],siInari:['千本鸟居',.134]
 };
-const atlasForms={auto:['自动连接'],straight:['直线',0,3],bend:['缓弯',0,2],tight:['急弯',0,1],fork:['三岔',0,2,4],tee:['T 形',0,2,3],cross:['交叉',0,1,3,4],circle:['环岛',0,1,2,3,4,5],end:['尽头',0]};
-const atlasStyles={auto:'随路面架桥',wood:'木桥',stone:'石桥',steel:'钢桁架桥'};
+// The library exposes only auto. Keep explicit values for v4 saves and
+// locked bridge/tunnel axes, without constructing controls for them.
+const atlasForms=atlasControl.forms;
+const atlasStyles=['auto','wood','stone','steel'];
 const atlasPaths=new Map();
-for(const [surface,[name,b,color]] of Object.entries(atlasSurfaces)){
-  for(const form of Object.keys(atlasForms))for(const style of Object.keys(atlasStyles)){
+for(const [surface,[name,b]] of Object.entries(atlasSurfaces)){
+  for(const form of Object.keys(atlasForms))for(const style of atlasStyles){
     const kind=['path',surface.toLowerCase(),form,style].join('-');
-    const rail=surface==='rail'||surface==='tram';
-    atlasPaths.set(kind,{kind,name,b,color,surface,form,style,rail,icon:'route-'+surface,
+    const rail=atlasControl.rails(surface);
+    atlasPaths.set(kind,{kind,name,b,color:atlasControl.tones[surface],surface,form,style,rail,icon:'route-'+surface,
       bridge:style!=='auto'?style:rail?'steel':['suPath','stone','cobble','asphalt'].includes(surface)?'stone':'wood'});
   }
 }
@@ -26,8 +30,7 @@ function atlasRoads(world,hydro){
   const sockets=new Map(),stations=new Map(),cache=new WeakMap();
   function align(p,info){
     const [dx,dy]=dirs[p.turn],stretch=Math.hypot(dx,dy);
-    const y=Math.floor(p.y-info.cx*dy)+.5,off=(Math.floor(y)&1)*.5;
-    const x=Math.floor(p.x-off-info.cx*dx)+off+.5;
+    const [x,y]=roadCell(p.x-info.cx*dx,p.y-info.cx*dy);
     const ends=[];
     for(const side of [-1,1]){
       const d=side<0?p.turn:opposite(p.turn);
@@ -82,12 +85,10 @@ function atlasRoads(world,hydro){
   }
   function site(item){
     const road=atlasPaths.get(item.kind);
-    const y=Math.floor(item.y)+.5,off=(Math.floor(y)&1)*.5;
-    const x=Math.floor(item.x-off)+off+.5;
+    const [u,y]=roadCell(item.x,item.y),x=wrap(u),off=(Math.floor(y)&1)*.5;
     const q=hydro.query(x,y),z=q?.z||0;
-    const p={...item,x,y,z,road,a:.49,b:.49,height:.12,u:1,v:0,depth:0,
-      corners:dirs.map(([dx,dy],i)=>[x+(dx+dirs[(i+1)%6][0])/3,y+(dy+dirs[(i+1)%6][1])/3])};
-    const fixed=atlasForms[road.form].slice(1).map(d=>(d+p.turn)%6);
+    const p={...item,x,y,z,road,cells:[[0,0]],a:.49,b:.49,height:.12,u:1,v:0,depth:0};
+    const fixed=(atlasForms[road.form]||[]).map(d=>(d+p.turn)%6);
     if(fixed.length)p.fixed=fixed;
     if(!q||q.type==='lake'||q.type==='falls'||q.type==='sea'&&road.surface!=='rail'){
       p.error='请避开湖海、瀑布和地图边界';return p;
@@ -275,9 +276,10 @@ function atlasRoads(world,hydro){
   function segments(p){
     if(cache.has(p))return cache.get(p);
     const base=level(p);
-    const bed=exposed(p)?clearance(p.x,p.y,.17,Math.max(p.ground??base,base)):base;
+    let bed=exposed(p)?clearance(p.x,p.y,.17,Math.max(p.ground??base,base)):base;
     let list=ports(p);
     const cross=get(p.x,p.y,!p.road.rail);
+    if(cross)bed=clearance(p.x,p.y,.17,Math.max(base,level(cross)));
     if(cross&&!p.fixed&&!axes.some(d=>neighbour(p,d))&&(p.road.rail||cross.fixed||axes.some(d=>neighbour(cross,d))))list=free(ports(cross));
     const result=[],[ox,oy]=offset(p);
     for(const d of list){
@@ -286,7 +288,8 @@ function atlasRoads(world,hydro){
       const connected=q&&ports(q).includes(opposite(d))&&Math.abs(base-level(q))<=.32;
       const length=Math.hypot(dx,dy),angle=Math.atan2(dy,dx);
       let deck=p.deck||p.viaduct||connected&&(q.deck||q.viaduct),stop=connected||landing ? .5:.48;
-      let end=landing?landing.z+.008:connected?(level(q)+base)/2:hydro.height(Math.max(0,Math.min(w-1e-6,wrap(p.x+dx*.48))),Math.min(h-.001,Math.max(0,p.y+dy*.48)));
+      // Legacy station rail heads are .020 above their .012 plinth.
+      let end=landing?landing.z+(landing.rail?0:.008):connected?(level(q)+base)/2:hydro.height(Math.max(0,Math.min(w-1e-6,wrap(p.x+dx*.48))),Math.min(h-.001,Math.max(0,p.y+dy*.48)));
       if(!deck&&!landing&&(exposed(p)||connected&&exposed(q))){
         const f=connected?.5:.48;
         end=clearance(p.x+dx*f,p.y+dy*f,.17,Math.max(end,hydro.height(wrap(p.x+dx*f),p.y+dy*f)));
@@ -300,6 +303,8 @@ function atlasRoads(world,hydro){
         if(t.type==='river'&&!deck){
           if(!connected||!hydro.bridge(x,y,{angle,width:p.road.b*2,grid:true})){stop=(j-1)/24;break}
           deck=true;
+          // A channel cutting a shared edge needs one common raised landing.
+          end=Math.max(level(q),base)+.055;
         }
       }
       if(stop<.02)continue;
@@ -314,8 +319,31 @@ function atlasRoads(world,hydro){
       const [hx,hy]=connected?offset(q):[0,0];
       const ex=dx*stop+(connected?(hx-ox)*.5:-ox),ey=dy*stop+(connected?(hy-oy)*.5:-oy);
       const mid=connected?(p.road.b+q.road.b)/2:p.road.b;
-      result.push({ox,oy,angle:Math.atan2(ey,ex),length:Math.hypot(ex,ey),z:bed+(p.road.rail&&cross ? .018:0),
-        rise:(end-bed)*stop/(connected||landing?.5:.48),width:mid/p.road.b,style:deck?(p.viaduct||q?.viaduct?(p.road.surface==='board'?'wood':p.road.rail||p.road.surface==='asphalt'?'steel':'stone'):p.deck?p.road.bridge:q?.deck?q.road.bridge:p.road.bridge):p.tunnel?'cut':p.road.surface==='ledge'?'trestle':'land'});
+      const rise=(end-bed)*stop/(connected||landing?.5:.48);
+      const viaduct=p.viaduct||q?.viaduct;
+      const spanStyle=viaduct?(p.road.surface==='board'?'wood':p.road.rail||p.road.surface==='asphalt'?'steel':'stone'):
+        p.deck?p.road.bridge:q?.deck?q.road.bridge:p.road.bridge;
+      const style=deck?spanStyle:p.tunnel?'cut':p.road.surface==='ledge'?'trestle':cross?'crossing':'land';
+      const foot=viaduct&&deck?hydro.height(wrap(p.x+ex*.91),p.y+ey*.91):bed;
+      const pier=viaduct&&deck?Math.max(0,bed+.91*rise-foot-.25):0;
+      result.push({ox,oy,angle:Math.atan2(ey,ex),length:Math.hypot(ex,ey),z:bed,rise,width:mid/p.road.b,style,pier});
+    }
+    // A turn is one cubic from edge to edge. Each half still owns its
+    // original height, width and neighbour socket. Split at the same t=.5.
+    if(list.length===2&&list[0]%3!==list[1]%3&&result.length===2&&
+       !p.tunnel&&!p.deck&&!p.viaduct){
+      const control=atlasControl(...list);
+      for(const [i,s] of result.entries()){
+        const other=result[1-i],theta=other.angle-s.angle;
+        s.bend={control,x:Math.cos(theta)*other.length,y:Math.sin(theta)*other.length};
+        // Cached local samples for clearing vegetation along the rendered arc.
+        s.line=[];
+        for(let j=0;j<=8;j++){
+          const t=j/16,u=1-t;
+          s.line.push([s.length*u*u*(u+3*control*t)+s.bend.x*t*t*(t+3*control*u),
+                       s.bend.y*t*t*(t+3*control*u)]);
+        }
+      }
     }
     if(p.tunnel==='bore'){
       const [dx,dy]=dirs[p.fixed[0]%3],variant=(Math.floor(p.x)*7+Math.floor(p.y)*11)%3;
@@ -328,21 +356,31 @@ function atlasRoads(world,hydro){
     if(p.id&&get(p.x,p.y,p.road.rail)===p)cache.set(p,result);
     return result;
   }
-  return {align,compatible,change,site,check,segments,ports};
+  return {align,compatible,change,site,check,segments,ports,get};
 }
-if(typeof module!=='undefined')module.exports={atlasRoads,atlasPaths};
+if(typeof module!=='undefined')module.exports={atlasRoads,atlasPaths,atlasRoadMesh};
 // A half edge uses normalized local X. The vertex shader fits its length,
 // slope and tapered joint to the adjacent half edge.
-function atlasRoadMesh(road,style){
+function atlasRoadMesh(road,style,bend=false){
   const vertices=[],ends=[],{b,surface,color,rail}=road,bridge=['wood','stone','steel'].includes(style);
   let level=0;
   function box(x,y,z,w,h,d,rgb,tilt=0){
+    // Split long ribbons on turns only. End faces would show through
+    // adjoining pieces, so keep the two exterior caps alone.
+    if(bend&&!tilt&&w>.1){
+      const start=Math.max(0,x-w/2),end=Math.min(1,x+w/2);
+      const n=Math.ceil((end-start)*12),step=(end-start)/n;
+      for(let i=0;i<n;i++)part(start+(i+.5)*step,y,z,step,h,d,rgb,0,i===0,i===n-1);
+    }else part(x,y,z,w,h,d,rgb,tilt,true,true);
+  }
+  function part(x,y,z,w,h,d,rgb,tilt,left,right){
     const c=Math.cos(tilt),s=Math.sin(tilt);
     const v=Array.from({length:8},(_,i)=>{
       const u=(i&1?.5:-.5)*w,t=(i&2?.5:-.5)*h;
       return [x+c*u-s*t,y+s*u+c*t,z+(i&4?.5:-.5)*d];
     });
     for(const [a,f,g,k,n] of [[0,1,3,2,[0,0,-1]],[4,5,7,6,[0,0,1]],[0,2,6,4,[-1,0,0]],[1,3,7,5,[1,0,0]],[0,1,5,4,[0,-1,0]],[2,3,7,6,[0,1,0]]]){
+      if(n[0]<0&&!left||n[0]>0&&!right)continue;
       for(const i of [a,f,g,a,g,k])vertices.push(...v[i],x,y,z,...n,(rgb>>16)/255,(rgb>>8&255)/255,(rgb&255)/255,level);
     }
   }
@@ -426,19 +464,99 @@ function atlasRoadMesh(road,style){
     }
     return {vertices:new Float32Array(vertices),ends:Array(3).fill(vertices.length/13)};
   }
-  box(.46,-.023,0,1.08,.083,2*b,bridge&&style==='wood'?wood:color);
-  if(rail)for(const sign of [-1,1])box(.5,.041,sign*b*.5,1,.024,.021,metal);
-  if(bridge)for(const sign of [-1,1])box(.5,.088,sign*b,1,.025,.023,style==='wood'?wood:style==='steel'?metal:trim);
-  ends.push(vertices.length/13);level++;
+  const unit=4*Math.sqrt(3),track=atlasControl.track;
   const plank=['board','ledge','siSteps'].includes(surface)||style==='wood';
-  if(plank||rail||surface==='stone'||surface==='cobble'||surface==='siStone'||surface==='suPath'){
-    const n=plank?7:rail?5:4;
-    for(let i=0;i<n;i++)box((i+.5)/n,.023,0,.92/n,.011,b*(rail?1.64:1.97),
-      rail?wood:plank&&surface!=='siSteps'?(i%2?0xa57448:0xb8895b):i%2?color:0xbab49e);
+  const crossing=style==='crossing';
+  const bed=.0185;
+  // Half edges run outwards. Keep the caps exactly at the shared section.
+  box(.5,-.023,0,1,.083,2*b,bridge&&style==='wood'?wood:color);
+  const roadEdge=style==='land'||style==='crossing';
+  if(roadEdge&&surface!=='tram'){
+    // A bevel lets the verge meet turf instead of a vertical brown wall.
+    for(const s of [-1,1]){
+      const n=bend?12:4;
+      for(let j=0;j<n;j++){
+        const point=(k,out)=>[k/n,out?-.014:bed-.0004,s*(b+(out?.026+.005*Math.sin(k*4):0))];
+        const pts=[point(j,0),point(j,1),point(j+1,0),point(j+1,1)];
+        const shade=surface==='dirt'?0xba925e:rail?0x817767:surface==='snow'?0xcbd6d3:0x9a8b71;
+        for(const i of [0,1,2,2,1,3])vertices.push(...pts[i],...pts[i],0,.86,s*.5,(shade>>16)/255,(shade>>8&255)/255,(shade&255)/255,0);
+      }
+    }
   }
-  if(surface==='asphalt'||surface==='tram'){
-    for(const sign of [-1,1])box(.5,.025,sign*b*.94,1,.014,.026,trim);
-    if(!rail)box(.56,.024,0,.4,.01,.012,0xf5df96);
+  if(rail)for(const sign of [-1,1]){
+    let base=bed+.006;
+    for(const [tint,r,h] of track.ribbons){
+      const top=bed+h/unit;
+      box(.5,(base+top)/2,sign*atlasControl.gauge/unit,1,top-base,2*r*b,tint);
+      base=top;
+    }
+  }
+  if(surface==='asphalt'||surface==='tram')for(const s of [-1,1]){
+    box(.5,.021,s*b*.942,1,.009,.024,0xcebea0);
+    box(.5,.019,s*b*.813,1,.003,.011,0x35373a);
+    if(!rail)box(.5,.019,s*b*.4,1,.002,.020,0x585759);
+  }
+  if(surface==='dirt'||surface==='snow')for(const s of [-1,1])
+    box(.5,.019,s*b*.49,1,.0016,b*.116,surface==='dirt'?0x996c49:0xbecbc8);
+  const steel=style==='steel',stone=style==='stone';
+  const accent=stone?0x998770:steel?0x315662:0x795037;
+  const cap=stone?0xd5c4a4:steel?0x456f7c:0xb48552;
+  const top=bed+(steel?.93:stone?.37:.56)/unit;
+  if(bridge)for(const s of [-1,1]){
+    box(.5,top,s*b*.94,1,.014,.017,cap);
+    box(.5,-.005,s*b,1,.052,.025,accent);
+    if(stone)box(.5,.038,s*b*.94,1,.046,.039,accent);
+    if(steel)box(.5,.031,s*b*.94,1,.019,.022,accent);
+  }
+  ends.push(vertices.length/13);level++;
+  if(rail){
+    const [tint,h,width,thick,span]=track.sleeper;
+    const count=bend?.control>.5?6:bend?8:Math.ceil(.5*unit/track.spacing);
+    for(let i=0;i<count;i++)box((i+.5)/count,bed+h/unit,0,width/track.spacing/count,thick/unit,span*b,tint);
+  }else if(plank||['stone','cobble','siStone','suPath','siInari'].includes(surface)){
+    const palette=plank&&surface!=='siSteps'?[0xaf7a4d,0xbc8654,0xa87549]:
+      atlasControl.pavers[surface]||atlasControl.pavers.siStone;
+    const cols=plank?1:surface==='cobble'?5:surface==='siStone'?3:2;
+    const count=plank?10:surface==='cobble'?8:5;
+    for(let i=0;i<count;i++)for(let j=0;j<cols;j++){
+      const split=surface==='suPath'?.24*Math.sin(i*2.35):0;
+      const side=(2*j+1)/cols-1;
+      box((i+.5)/count,.0205,b*(side+.5*split),.94/count,.010,
+        b*1.91/cols*(1-Math.sign(side)*split),palette[(i+j)%palette.length]);
+    }
+  }
+  if(crossing&&!rail){
+    // Use the original red/ivory sign on the right of each road approach.
+    const x=2.7*2/unit,z=b+.25/unit;
+    function upright(tint,y,r,h,along=false,off=0,forward=0){
+      const ring=(j,t)=>{
+        const v=Math.cos(j*Math.PI/5)*r/u,W=Math.sin(j*Math.PI/5)*r/u;
+        return [x+2*(forward/u+(along?t:v)),bed+y/u+(along?v:t),z+off/u+W];
+      };
+      const u=unit;
+      for(let j=0;j<10;j++){
+        const a=h/(2*u),points=[ring(j,-a),ring(j,a),ring(j+1,-a),ring(j+1,a),ring(0,a)];
+        const normal=along?[1,0,0]:[Math.cos(j*Math.PI/5),0,Math.sin(j*Math.PI/5)];
+        for(const i of [0,1,2,2,1,3,1,3,4])vertices.push(...points[i],x,bed+y/u,z+off/u,...normal,(tint>>16)/255,(tint>>8&255)/255,(tint&255)/255,level);
+      }
+    }
+    atlasControl.crossbuck({
+      post:(c,y,r,h)=>upright(c,y,r,h),
+      board(angle,c,dx,y,dz,w,h,d){
+        const start=vertices.length;
+        part(x+2*dx/unit,bed+y/unit,z+dz/unit,2*w/unit,h/unit,d/unit,c,0,true,true);
+        const co=Math.cos(angle),si=Math.sin(angle);
+        for(let i=start;i<vertices.length;i+=13)for(const k of [1,4,7]){
+          const oy=k===7?0:bed+y/unit,oz=k===7?0:z;
+          const Y=vertices[i+k]-oy,Z=vertices[i+k+1]-oz;
+          vertices[i+k]=oy+co*Y-si*Z;vertices[i+k+1]=oz+si*Y+co*Z;
+        }
+      },
+      light(y,dz,r,d,lens){
+        upright(0x29302e,y,r,d,true,dz);
+        upright(0xe34928,y,lens,.055,true,dz,.083);
+      }
+    });
   }
   if(style==='cut')for(const s of [-1,1]){
     box(.5,.057,s*(b+.026),1,.21,.057,0x837969);
@@ -449,24 +567,42 @@ function atlasRoadMesh(road,style){
     box(.55,-.26,s*b,.055,.52,.034,wood);
     box(.29,-.153,s*b,.72,.027,.026,wood,.78*s);
   }
-  if(bridge||surface==='ledge'){
-    const accent=style==='stone'?0x928670:style==='steel'?metal:wood;
-    for(const s of [-1,1]){
-      for(const x of [.1,.55,.98])box(x,.069,s*b,.035,.126,.024,accent);
-      if(style==='steel'){
-        box(.5,.192,s*b,1,.028,.027,metal);
-        for(let j=0;j<4;j++)box(.125+.25*j,.115,s*b,.285,.019,.02,metal,j%2?-.51:.51);
-      }
+  if(bridge){
+    // Solve diagonals in normalized half-edge space before fitting the grade.
+    function brace(x0,y0,x1,y1,z,size,c){
+      box((x0+x1)/2,(y0+y1)/2,z,Math.hypot(x1-x0,y1-y0),size,size,c,Math.atan2(y1-y0,x1-x0));
     }
-    box(.85,-.173,0,style==='stone'?.24:.09,.32,b*1.65,accent);
+    for(const s of [-1,1]){
+      const z=s*b*.94;
+      for(let i=0;i<4;i++){
+        const x=i/4;
+        box(x,top/2,z,.028,top,.016,accent);
+        if(steel)brace(x,i%2?top:.03,x+.25,i%2?.03:top,z,.013,accent);
+        if(stone){
+          box(x,top,z,.056,.025,.042,cap);
+          const arch=t=>-.032-.112*t*t;
+          brace(x,arch(x),x+.25,arch(x+.25),z,.024,cap);
+          box(x+.125,arch(x+.125)/2,z,.255,-arch(x+.125),.026,accent);
+        }
+      }
+      if(!steel&&!stone)box(.5,.055,z,1,.009,.012,accent);
+    }
+    const width=stone?.17:.09;
+    box(.91,-.164,0,width,.318,b*1.72,stone?accent:0x807567);
+    box(.91,-.048,0,width+.05,.047,b*1.95,stone?cap:0x978977);
   }
   if(surface==='siInari'){
     for(const s of [-1,1])box(.65,.188,s*b,.055,.37,.031,0xbd4024);
     box(.65,.347,0,.065,.044,b*2.85,0xbd4024);box(.65,.382,0,.081,.028,b*3.1,metal);
   }
   ends.push(vertices.length/13);level++;
-  if(rail)for(const s of [-1,1])box(.5,.055,s*b*.5,1,.008,.014,0xcacacc);
-  else if(surface!=='asphalt')for(let i=0;i<6;i++)box((i+.35)/6,.03,Math.sin(i*8)*b*.55,.054,.003,.012,0x948169);
+  if(rail)for(const s of [-1,1])for(let i=0;i<8;i++){
+    box((i+.5)/8,.028,s*b*.61,.018,.004,.012,0x443d33);
+  }
+  if(bridge)for(const s of [-1,1])for(let i=0;i<4;i++){
+    if(steel)box(i/4,.04,s*b,.049,.043,.012,cap);
+    if(stone)box((i+.5)/4,top,s*.94*b,.232,.017,.041,cap);
+  }
   ends.push(vertices.length/13);
   return {vertices:new Float32Array(vertices),ends};
 }

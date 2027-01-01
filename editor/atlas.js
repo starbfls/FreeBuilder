@@ -7,17 +7,17 @@ let world,lots,construction,partition,job,waterways,serial=0;
 let idleWorker,workerTimeout;
 function busy(message){
   $('status').textContent=message;
-  $('save').disabled=$('png').disabled=!!message||!world;
+  $('exportWorld').disabled=$('save').disabled=$('png').disabled=!!message||!world;
   $('leave').disabled=!!message;
   $('open').disabled=!!message;
-  $('builder').inert=!!message;
+  $('builder').inert=!!message;$('dock').inert=!!message;
   $('relief').disabled=!!message||!world;
 }
 function failure(message){
   busy('');
   $('status').textContent=message;
 }
-async function request(input){
+async function request(input,slot){
   const token=++serial;
   job?.terminate();job=null;
   busy('准备地图…');
@@ -51,7 +51,7 @@ async function request(input){
       stop(data.error);
       if(data.error)return;
       try{
-        installWorld(data.world);
+        installWorld(data.world,slot);
         if(parent!==window){
           const {c,w,h,continents,bodies,elevation,water}=world;
           parent.postMessage({summary:{c,w,h,continents,bodies,elevation,water:{kind:water.kind}}},'*');
@@ -74,7 +74,7 @@ function report(){
   const {w,h,c,mode,land,bodies,continents,chunks}=world;
   const style=({continents:'多大陆',single:'盘古大陆',islands:'群岛',small:'小型大陆',inland:'七海与内陆',broken:'破碎大陆',earth:'类地球'})[mode]||mode;
   $('meta').textContent=style+'　'+w+' × '+h+'　种子 '+c.seed;
-  $('stats').dataset.base=(w*h).toLocaleString('zh-CN')+' 格　海洋 '+((1-land/(w*h))*100).toFixed(1)+'%　大陆 '+continents+'　岛屿 '+(bodies-continents)+'　分区 '+chunks.length;
+  $('stats').dataset.base='';
 }
 const climates=['海洋','冰原','苔原','高山','沙漠','半干旱','寒温带','温带','地中海','亚热带','稀树草原','热带雨林'];
 const zoneColors=['27596d','eef5f7','adb6a1','908985','dfb577','c3ac66','557b79','7fa761','b2be72','4e966c','a9a64e','24654a'];
@@ -289,8 +289,45 @@ surface.onwebglcontextlost=e=>{
   e.preventDefault();reliefView=null;inRelief=false;flatFallback=true;draw();
 };
 surface.onwebglcontextrestored=()=>{flatFallback=false;draw()};
+let heading=.32,tilt=0,orbit=0;
+const pitches=[Math.acos(.68),Math.PI/5,Math.PI/3];
+let freePitch=null;
+function holdPivot(pivot,pitch){
+  if(!pivot)return;
+  const scale=zoom*Math.min(frame.W/world.w,frame.H/(world.h*.866*Math.sin(pitch)));
+  const d=pivot.z*Math.cos(pitch)/Math.sin(pitch);
+  panX=(world.w/2-pivot.x+Math.sin(heading)*d)*scale;
+  panY=((world.h/2-pivot.y)*.866+Math.cos(heading)*d)*Math.sin(pitch)*scale;
+}
+function orbitTo(delta){
+  if(!world||!inRelief||$('layer').value!=='terrain'||frame.sx<=4||orbit)return;
+  const a=heading,t0=performance.now();
+  const pivot=waterways.hydro.pick(frame,frame.W/2,frame.H/2);
+  const from=frame.pitch;
+  const end=delta?tilt:(tilt+1)%pitches.length;
+  function tick(t){
+    const f=still.matches?1:Math.max(0,Math.min(1,(t-t0)/320)),u=f*f*(3-2*f);
+    heading=a+delta*u*Math.PI/3;
+    changingPitch=delta?from:from+(pitches[end]-from)*u;
+    holdPivot(pivot,changingPitch);
+    if(!delta)freePitch=null;
+    if(f<1)orbit=requestAnimationFrame(tick);
+    else{heading=Math.atan2(Math.sin(heading),Math.cos(heading));tilt=end;changingPitch=null;orbit=0}
+    draw();
+  }
+  orbit=requestAnimationFrame(tick);
+}
+let changingPitch=null;
+$('yawLeft').onclick=()=>orbitTo(-1);
+$('yawRight').onclick=()=>orbitTo(1);
+$('pitch').onclick=()=>orbitTo(0);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat||e.target.matches('input,textarea,select'))return;
+  if(e.code==='KeyQ'||e.code==='KeyE')orbitTo(e.code==='KeyQ'?-1:1);
+});
 let zoom=1,panX=0,panY=0,drag,frame;
 function fit(){
+  if(orbit){cancelAnimationFrame(orbit);orbit=0;changingPitch=null}
   zoom=1;panX=panY=0;$('pos').textContent='';draw();
 }
 // Redraw idle close-ups at most 24 times per second. A user-driven draw
@@ -305,7 +342,9 @@ function draw(){
   const {w,h,c}=world,W=canvas.clientWidth,H=canvas.clientHeight;
   const ratio=Math.min(2,window.devicePixelRatio||1);
   if(!W||!H)return;
-  const aspect=inRelief ? .635 : .866;
+  const oblique=inRelief&&$('layer').value==='terrain';
+  const pitch=oblique?(changingPitch??freePitch??pitches[tilt]):pitches[0];
+  const aspect=inRelief?.866*Math.sin(pitch):.866;
   const sx=zoom*Math.min(W/w,H/(h*aspect)),sy=sx*aspect;
   const width=sx*w,height=sy*h;
   const limit=(v,d)=>Math.min(Math.max(0,d),Math.max(-Math.max(0,d),v));
@@ -314,11 +353,16 @@ function draw(){
   else panX=limit(panX,(width-W)/2);
   const x=(W-width)/2+panX,y=(H-height)/2+panY;
   frame={sx,sy,x,y,width,height,W,H,lots,repeat:c.wrap&&zoom>1};
+  const factor=oblique?Math.min(1,Math.max(0,(sx-2)/2)):0;
+  Object.assign(frame,atlasCamera(frame,heading*factor,pitch));
+  $('cameraControls').hidden=!oblique||sx<=4;
+  $('pitch').textContent=Math.round(pitch*180/Math.PI)+'°';
   const rw=Math.round(W*ratio),rh=Math.round(H*ratio);
   if(canvas.width!==rw||canvas.height!==rh){canvas.width=rw;canvas.height=rh}
   ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,W,H);
   surface.hidden=!inRelief;
-  builder.sync();
+  $('needle').style.transform='rotate('+frame.angle+'rad)';
+  builder.sync();frame.ghost=builder.ghost;
   $('relief').setAttribute('aria-pressed',String(inRelief));
   const detailed=!flatFallback&&$('layer').value==='terrain'&&sx>=2;
   if(inRelief||detailed){
@@ -328,6 +372,7 @@ function draw(){
       reliefView.upload(world,paper,waterways,$('layer').value);
       frame.seconds=still.matches?0:performance.now()/1000;
       reliefStats=reliefView.draw(world,frame,$('grid').checked,!inRelief);
+      builder.updateNames();
       if(inRelief&&sx>24&&!still.matches&&!document.hidden&&
           (reliefStats.flowing||reliefStats.animals||reliefStats.seabed||reliefStats.trees||reliefStats.plants)){
         natureTimer=setTimeout(draw,42);
@@ -349,7 +394,7 @@ function draw(){
     ctx.drawImage(paper,x+i*width,y,width,height);
   if(sx>=10&&$('layer').value!=='terrain')drawHexes(W,H,repeat);
   waterways(ctx,$('layer').value,x,y,sx,sy,W,H,repeat);
-  if($('grid').checked){
+  if($('grid').checked&&sx<6){
     ctx.strokeStyle='#fffeed88';ctx.lineWidth=1;
     const start=Math.floor(-x/sx);
     for(const chunk of partition.visible(start,-y/sy,W/sx+1,H/sy)){
@@ -363,25 +408,42 @@ function magnify(scale,x=canvas.clientWidth/2,y=canvas.clientHeight/2){
   if(!world)return;
   const limit=inRelief?Math.max(48,160*zoom/frame.sx):48;
   const next=Math.min(limit,Math.max(1,zoom*scale)),k=next/zoom;
-  panX=k*panX+(1-k)*(x-canvas.clientWidth/2);
-  panY=k*panY+(1-k)*(y-canvas.clientHeight/2);
+  const [dx,dy]=frame.unturn((x-frame.W/2)/frame.sx,(y-frame.H/2)/frame.sy);
+  panX=k*panX+(1-k)*dx*frame.sx;
+  panY=k*panY+(1-k)*dy*frame.sy;
   zoom=next;
   if(zoom===1)fit();else draw();
 }
 canvas.onwheel=e=>{
   e.preventDefault();magnify(Math.exp(-e.deltaY*.0015),e.offsetX,e.offsetY);
 };
+canvas.oncontextmenu=e=>e.preventDefault();
 canvas.onpointerdown=e=>{
-  canvas.setPointerCapture(e.pointerId);drag=[e.offsetX,e.offsetY];
+  canvas.setPointerCapture(e.pointerId);
+  const rotate=inRelief&&frame?.sx>4&&$('layer').value==='terrain'&&e.button===0&&!e.shiftKey;
+  drag={x:e.offsetX,y:e.offsetY,rotate,heading,pitch:frame?.pitch,
+    pivot:rotate?waterways.hydro.pick(frame,frame.W/2,frame.H/2):null};
 };
-canvas.onlostpointercapture=()=>drag=null;
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=()=>drag=null;
 canvas.onpointerleave=()=>$('pos').textContent='';
 canvas.onpointermove=e=>{
   if(!world||!frame)return;
   if(drag){
-    if(builder.tapping(e))return;
-    panX+=e.offsetX-drag[0];panY+=e.offsetY-drag[1];
-    drag=[e.offsetX,e.offsetY];draw();
+    if(builder.tapping(e)||orbit)return;
+    const x=e.offsetX-drag.x,y=e.offsetY-drag.y;
+    if(drag.rotate){
+      if(!drag.moved&&Math.hypot(x,y)<5)return;
+      drag.moved=true;
+      const a=drag.heading-x*.007;
+      heading=Math.atan2(Math.sin(a),Math.cos(a));
+      freePitch=Math.min(1.43,Math.max(.45,drag.pitch+y*.007));
+      holdPivot(drag.pivot,freePitch);
+    }else{
+      const [dx,dy]=frame.unturn(x/frame.sx,y/frame.sy);
+      panX+=dx*frame.sx;panY+=dy*frame.sy;
+      drag.x=e.offsetX;drag.y=e.offsetY;
+    }
+    draw();
   }
   if(inRelief){
     if(builder.active())return;
@@ -447,17 +509,17 @@ document.addEventListener('visibilitychange',()=>{
 });
 still.addEventListener('change',()=>{if(inRelief)draw()});
 $('layer').onchange=()=>{if(world){rasterize();draw()}};
-$('open').onclick=()=>$('file').click();
+const saves=atlasAutosave();
 $('file').onchange=e=>{
   const file=e.target.files[0];e.target.value='';
-  if(file&&(!construction?.canUndo||confirm('打开存档将替换当前世界。确认已保存建设进度？')))request(file);
+  if(file)request(file);
 };
 function download(blob,name){
   const link=document.createElement('a');
   link.href=URL.createObjectURL(blob);link.download=name;
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000);
 }
-$('save').onclick=()=>{
+$('exportWorld').onclick=()=>{
   try{download(new Blob([store.pack(world,construction.snapshot())]),$('title').textContent+'.atlas')}
   catch(error){failure(error.message)}
 };
@@ -474,14 +536,14 @@ const builder=atlasTools();
 
 
 let suspended=false;
-function installWorld(next){
+function installWorld(next,slot){
   reliefView?.reset();
   world=next;construction=atlasBuild(core,world);delete world.construction;partition=core.partition(world);
   waterways=riverDrawing(world);
   const lifeSeed=core.hash(world.c.seed+'|wildlife');
   lots=atlasLots(world,construction,waterways.hydro,(x,y)=>
     atlasLifePatch(world,waterways.hydro.terrainHeights,lifeSeed,x,y,[]));
-  builder.cancel();
+  builder.cancel();saves.attach(slot);
   if(parent!==window){inRelief=true;$('layer').value='terrain'}
   restore();report();rasterize();
   if(parent!==window)home();else fit();
@@ -503,20 +565,23 @@ function home(){
   }
   fit();if(!site||!frame)return;
   zoom=Math.max(1,Math.min(83,frame.W/13)/frame.sx);
-  panX=(w/2-site.x)*frame.sx*zoom;
-  panY=((h/2-site.y)*frame.sy+(inRelief?waterways.hydro.height(site.x,site.y)*frame.sx*.68:0))*zoom;
+  const rise=inRelief?waterways.hydro.height(site.x,site.y)*Math.cos(frame.pitch):0;
+  panX=((w/2-site.x)+Math.sin(heading)*rise/Math.sin(frame.pitch))*frame.sx*zoom;
+  panY=((h/2-site.y)*frame.sy+Math.cos(heading)*rise*frame.sx)*zoom;
   draw();
 }
 $('home').onclick=home;
-$('leave').onclick=()=>{
+$('leave').onclick=async()=>{
+  if(!await saves.flush()&&!confirm('本地保存失败，仍然离开？'))return;
   if(parent===window){location.href='atlas.html';return}
-  suspended=true;clearTimeout(natureTimer);parent.postMessage({leave:true},'*');
+  suspended=true;clearTimeout(natureTimer);parent.postMessage({leave:true,name:world.c.name,slot:saves.slot},'*');
 };
 window.addEventListener('message',e=>{
   if(parent===window||e.source!==parent||(location.protocol!=='file:'&&e.origin!==location.origin))return;
+  if(e.data?.removed===saves.slot&&world){saves.attach(null);return}
   if(e.data?.atlas&&!world){
-    try{installWorld(e.data.atlas);busy('')}catch(error){failure(error.message)}
+    try{installWorld(e.data.atlas,e.data.slot);busy('')}catch(error){failure(error.message)}
   }else if(e.data?.resume&&world){
-    suspended=false;world.c.name=e.data.name;restore();draw();
+    suspended=false;if(world.c.name!==e.data.name){world.c.name=e.data.name;saves.change()}restore();draw();
   }
 });

@@ -1,10 +1,10 @@
 // Infrastructure is stored separately from terrain. Bridge geometry is derived.
 const surfaces={siStone:'城下石畳',siSteps:'山间石阶',siInari:'千本鸟居',suPath:'青苔石径',dirt:'泥土路',stone:'石板路',cobble:'鹅卵石路',asphalt:'城市马路',board:'木栈道',ledge:'悬崖栈道',snow:'雪地小径',rail:'铁路',tram:'有轨街道'};
-const forms={auto:null,straight:[0,3],bend:[0,2],tight:[0,1],fork:[0,2,4],tee:[0,2,3],cross:[0,1,3,4],circle:[0,1,2,3,4,5],end:[0]};
+const forms=routeControl.forms;
 const styles={auto:'随路面',wood:'木桥',stone:'石桥',steel:'钢桁架桥'};
 const oldRoutes={road:'stone',turn:'stone',avenue:'asphalt',avenueTurn:'asphalt',tracks:'rail',trackTurn:'rail',tram:'tram',bridge:'stone'};
 const routeItem=i=>i?.type==='path';
-const rails=s=>s==='rail'||s==='tram';
+const rails=routeControl.rails;
 const pavement={siStone:1.04,siSteps:.89,siInari:.93,suPath:.79,dirt:.85,stone:.91,cobble:1.19,asphalt:londonBridge.avenueHalf,board:.88,ledge:.63,snow:.92,rail:1.18,tram:1.52};
 const pathsAtWater=['river','bend','wide','canal'];
 const landmarkWater=['lake','openWater','sea'];
